@@ -21,90 +21,131 @@ const emptyForm = {
 
 export default function RecruteurDashboard() {
   const router = useRouter();
+
   const [company, setCompany] = useState(null);
   const [jobs, setJobs] = useState([]);
   const [form, setForm] = useState(emptyForm);
   const [editingId, setEditingId] = useState(null);
   const [message, setMessage] = useState("Chargement...");
   const [loading, setLoading] = useState(true);
-
-  async function loadData() {
-    const { data: userData, error: authError } =
-      await supabase.auth.getUser();
-
-    if (authError || !userData.user) {
-      router.replace("/recruteur/connexion");
-      return;
-    }
-
-    const { data: companyData, error: companyError } = await supabase
-      .from("companies")
-      .select("*")
-      .eq("user_id", userData.user.id)
-      .maybeSingle();
-
-    if (companyError || !companyData) {
-      setMessage("Profil entreprise introuvable.");
-      setLoading(false);
-      return;
-    }
-
-    setCompany(companyData);
-
-    const { data: jobsData, error: jobsError } = await supabase
-      .from("jobs")
-      .select("*")
-      .eq("company_id", companyData.id)
-      .order("created_at", { ascending: false });
-
-    if (jobsError) {
-      setMessage("Erreur : " + jobsError.message);
-    } else {
-      setJobs(jobsData || []);
-      setMessage("");
-    }
-
-    setLoading(false);
-  }
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     loadData();
   }, []);
 
+  async function loadData() {
+    try {
+      const { data: sessionData, error: sessionError } =
+        await supabase.auth.getSession();
+
+      const user = sessionData?.session?.user;
+
+      if (sessionError || !user) {
+        router.replace("/recruteur/connexion");
+        return;
+      }
+
+      const { data: companyData, error: companyError } =
+        await supabase
+          .from("companies")
+          .select("*")
+          .eq("user_id", user.id)
+          .maybeSingle();
+
+      if (companyError || !companyData) {
+        setMessage(
+          "Profil entreprise introuvable. Contacte l'administrateur."
+        );
+        setLoading(false);
+        return;
+      }
+
+      setCompany(companyData);
+
+      const { data: jobsData, error: jobsError } =
+        await supabase
+          .from("jobs")
+          .select("*")
+          .eq("company_id", companyData.id)
+          .order("created_at", { ascending: false });
+
+      if (jobsError) {
+        setMessage("Erreur de chargement : " + jobsError.message);
+      } else {
+        setJobs(jobsData || []);
+        setMessage("");
+      }
+    } catch (error) {
+      setMessage("Erreur : " + error.message);
+    }
+
+    setLoading(false);
+  }
+
   function changeField(e) {
-    setForm({ ...form, [e.target.name]: e.target.value });
+    setForm((previous) => ({
+      ...previous,
+      [e.target.name]: e.target.value
+    }));
   }
 
   async function saveJob(e) {
     e.preventDefault();
 
-    if (!company) return;
+    if (!company || saving) return;
 
-    setMessage("Enregistrement en cours...");
+    setSaving(true);
+    setMessage("Envoi en cours...");
 
-    const jobData = {
-      ...form,
-      company_id: company.id,
-      status: "pending"
-    };
+    try {
+      const jobData = {
+        ...form,
+        company_id: company.id,
+        status: "pending"
+      };
 
-    const result = editingId
-      ? await supabase
+      if (editingId) {
+        const { data, error } = await supabase
           .from("jobs")
           .update(jobData)
           .eq("id", editingId)
           .eq("company_id", company.id)
-      : await supabase.from("jobs").insert([jobData]);
+          .select()
+          .single();
 
-    if (result.error) {
-      setMessage("Erreur : " + result.error.message);
-      return;
+        if (error) throw error;
+
+        setJobs((previous) =>
+          previous.map((job) =>
+            job.id === editingId ? data : job
+          )
+        );
+
+        setMessage("Offre modifiée et envoyée pour validation.");
+      } else {
+        const { data, error } = await supabase
+          .from("jobs")
+          .insert([jobData])
+          .select()
+          .single();
+
+        if (error) throw error;
+
+        setJobs((previous) => [data, ...previous]);
+
+        setMessage(
+          "Offre envoyée avec succès pour validation par JOBIVOIRE."
+        );
+      }
+
+      setForm(emptyForm);
+      setEditingId(null);
+    } catch (error) {
+      setMessage("Erreur : " + error.message);
     }
 
-    setForm(emptyForm);
-    setEditingId(null);
-    setMessage("Offre envoyée pour validation par JOBIVOIRE.");
-    await loadData();
+    setSaving(false);
   }
 
   function editJob(job) {
@@ -118,6 +159,7 @@ export default function RecruteurDashboard() {
     });
 
     setEditingId(job.id);
+    setMessage("");
   }
 
   async function deleteJob(id) {
@@ -131,10 +173,14 @@ export default function RecruteurDashboard() {
 
     if (error) {
       setMessage("Erreur : " + error.message);
-    } else {
-      setMessage("Offre supprimée.");
-      await loadData();
+      return;
     }
+
+    setJobs((previous) =>
+      previous.filter((job) => job.id !== id)
+    );
+
+    setMessage("Offre supprimée.");
   }
 
   async function logout() {
@@ -167,7 +213,9 @@ export default function RecruteurDashboard() {
 
       <hr />
 
-      <h2>{editingId ? "Modifier une offre" : "Publier une offre"}</h2>
+      <h2>
+        {editingId ? "Modifier une offre" : "Publier une offre"}
+      </h2>
 
       <form onSubmit={saveJob}>
         {[
@@ -200,7 +248,6 @@ export default function RecruteurDashboard() {
           name="description"
           value={form.description}
           onChange={changeField}
-          onInput={changeField}
           required
           rows={5}
           style={{
@@ -212,8 +259,16 @@ export default function RecruteurDashboard() {
           }}
         />
 
-        <button type="submit" style={{ padding: 14, marginTop: 15 }}>
-          {editingId ? "Enregistrer" : "Envoyer pour validation"}
+        <button
+          type="submit"
+          disabled={saving}
+          style={{ padding: 14, marginTop: 15 }}
+        >
+          {saving
+            ? "Envoi en cours..."
+            : editingId
+              ? "Enregistrer"
+              : "Envoyer pour validation"}
         </button>
 
         {editingId && (
@@ -222,6 +277,7 @@ export default function RecruteurDashboard() {
             onClick={() => {
               setEditingId(null);
               setForm(emptyForm);
+              setMessage("");
             }}
             style={{ padding: 14, marginLeft: 10 }}
           >
@@ -236,6 +292,8 @@ export default function RecruteurDashboard() {
 
       <h2>Mes offres ({jobs.length})</h2>
 
+      {jobs.length === 0 && <p>Aucune offre pour le moment.</p>}
+
       {jobs.map((job) => (
         <article
           key={job.id}
@@ -249,7 +307,11 @@ export default function RecruteurDashboard() {
           <h3>{job.title}</h3>
           <p>{job.city} — {job.contract_type}</p>
           <p>Statut : {job.status}</p>
-          <button onClick={() => editJob(job)}>Modifier</button>
+
+          <button onClick={() => editJob(job)}>
+            Modifier
+          </button>
+
           <button
             onClick={() => deleteJob(job.id)}
             style={{ marginLeft: 10 }}
