@@ -53,25 +53,51 @@ export default function RecruteurDashboard() {
           .eq("user_id", user.id)
           .maybeSingle();
 
-      if (companyError || !companyData) {
-        setMessage(
-          "Profil entreprise introuvable. Contacte l'administrateur."
-        );
+      if (companyError) {
+        setMessage("Erreur profil : " + companyError.message);
         setLoading(false);
         return;
       }
 
-      setCompany(companyData);
+      let currentCompany = companyData;
+
+      if (!currentCompany) {
+        const { data: newCompany, error: insertError } =
+          await supabase
+            .from("companies")
+            .insert([{
+              user_id: user.id,
+              name: "Recruteur indépendant",
+              email: user.email,
+              city: "Abidjan",
+              description: "Profil recruteur indépendant"
+            }])
+            .select()
+            .single();
+
+        if (insertError) {
+          setMessage(
+            "Impossible de créer le profil : " +
+            insertError.message
+          );
+          setLoading(false);
+          return;
+        }
+
+        currentCompany = newCompany;
+      }
+
+      setCompany(currentCompany);
 
       const { data: jobsData, error: jobsError } =
         await supabase
           .from("jobs")
           .select("*")
-          .eq("company_id", companyData.id)
+          .eq("company_id", currentCompany.id)
           .order("created_at", { ascending: false });
 
       if (jobsError) {
-        setMessage("Erreur de chargement : " + jobsError.message);
+        setMessage("Erreur offres : " + jobsError.message);
       } else {
         setJobs(jobsData || []);
         setMessage("");
@@ -98,13 +124,13 @@ export default function RecruteurDashboard() {
     setSaving(true);
     setMessage("Envoi en cours...");
 
-    try {
-      const jobData = {
-        ...form,
-        company_id: company.id,
-        status: "pending"
-      };
+    const jobData = {
+      ...form,
+      company_id: company.id,
+      status: "pending"
+    };
 
+    try {
       if (editingId) {
         const { data, error } = await supabase
           .from("jobs")
@@ -135,7 +161,7 @@ export default function RecruteurDashboard() {
         setJobs((previous) => [data, ...previous]);
 
         setMessage(
-          "Offre envoyée avec succès pour validation par JOBIVOIRE."
+          "Votre offre a été envoyée pour validation."
         );
       }
 
@@ -292,7 +318,9 @@ export default function RecruteurDashboard() {
 
       <h2>Mes offres ({jobs.length})</h2>
 
-      {jobs.length === 0 && <p>Aucune offre pour le moment.</p>}
+      {jobs.length === 0 && (
+        <p>Aucune offre pour le moment.</p>
+      )}
 
       {jobs.map((job) => (
         <article
