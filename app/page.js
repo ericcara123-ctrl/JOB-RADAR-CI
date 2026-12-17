@@ -9,13 +9,22 @@ export default function Home() {
   const [city, setCity] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [selectedJob, setSelectedJob] = useState(null);
+  const [form, setForm] = useState({
+    applicant_name: "",
+    applicant_email: "",
+    phone: "",
+    message: "",
+  });
+  const [sending, setSending] = useState(false);
+  const [success, setSuccess] = useState("");
+
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
   useEffect(() => {
     async function loadJobs() {
       try {
-        const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-        const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-
         if (!url || !key) {
           throw new Error("Configuration Supabase manquante.");
         }
@@ -31,12 +40,10 @@ export default function Home() {
         );
 
         if (!response.ok) {
-          const details = await response.text();
-          throw new Error(`Erreur ${response.status} : ${details}`);
+          throw new Error(await response.text());
         }
 
-        const data = await response.json();
-        setJobs(data);
+        setJobs(await response.json());
       } catch (err) {
         setError(err.message);
       } finally {
@@ -45,7 +52,56 @@ export default function Home() {
     }
 
     loadJobs();
-  }, []);
+  }, [url, key]);
+
+  async function submitApplication(e) {
+    e.preventDefault();
+
+    if (!selectedJob) return;
+
+    setSending(true);
+    setError("");
+    setSuccess("");
+
+    try {
+      const response = await fetch(
+        `${url}/rest/v1/applications`,
+        {
+          method: "POST",
+          headers: {
+            apikey: key,
+            Authorization: `Bearer ${key}`,
+            "Content-Type": "application/json",
+            Prefer: "return=minimal",
+          },
+          body: JSON.stringify({
+            job_id: selectedJob.id,
+            applicant_name: form.applicant_name,
+            applicant_email: form.applicant_email,
+            phone: form.phone,
+            message: form.message,
+          }),
+        }
+      );
+
+      if (!response.ok) {
+        throw new Error(await response.text());
+      }
+
+      setSuccess("Votre candidature a été envoyée avec succès !");
+      setForm({
+        applicant_name: "",
+        applicant_email: "",
+        phone: "",
+        message: "",
+      });
+      setSelectedJob(null);
+    } catch (err) {
+      setError("Impossible d'envoyer la candidature : " + err.message);
+    } finally {
+      setSending(false);
+    }
+  }
 
   const filteredJobs = jobs.filter((job) =>
     `${job.title} ${job.description || ""}`
@@ -55,7 +111,12 @@ export default function Home() {
   );
 
   return (
-    <main style={{ fontFamily: "Arial", color: "#172033" }}>
+    <main style={{
+      fontFamily: "Arial, sans-serif",
+      color: "#172033",
+      background: "#f7f9fc",
+      minHeight: "100vh"
+    }}>
       <header style={{
         padding: "22px 6%",
         background: "#0b1f3a",
@@ -78,22 +139,35 @@ export default function Home() {
           placeholder="Métier ou mot-clé"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          style={{ padding: "14px", margin: "6px", borderRadius: "8px" }}
+          style={{
+            padding: "14px",
+            margin: "6px",
+            borderRadius: "8px",
+            border: "1px solid #ccc",
+            maxWidth: "100%"
+          }}
         />
 
         <input
           placeholder="Ville"
           value={city}
           onChange={(e) => setCity(e.target.value)}
-          style={{ padding: "14px", margin: "6px", borderRadius: "8px" }}
+          style={{
+            padding: "14px",
+            margin: "6px",
+            borderRadius: "8px",
+            border: "1px solid #ccc",
+            maxWidth: "100%"
+          }}
         />
       </section>
 
-      <section style={{ padding: "30px 6%" }}>
+      <section style={{ padding: "30px 6%", maxWidth: "850px", margin: "auto" }}>
         <h2>Offres d'emploi</h2>
 
         {loading && <p>Chargement des offres...</p>}
-        {error && <p>{error}</p>}
+        {error && <p style={{ color: "red" }}>{error}</p>}
+        {success && <p style={{ color: "green" }}>{success}</p>}
 
         {!loading && !error && (
           <p>{filteredJobs.length} offre(s) trouvée(s)</p>
@@ -106,16 +180,131 @@ export default function Home() {
         {filteredJobs.map((job) => (
           <article key={job.id} style={{
             padding: "20px",
-            marginBottom: "15px",
+            marginBottom: "18px",
+            background: "white",
             border: "1px solid #e1e5ed",
             borderRadius: "12px"
           }}>
             <h3>{job.title}</h3>
             <p>{job.city}</p>
-            <p>{job.contract_type || "Type de contrat non précisé"}</p>
+            <p>{job.contract_type || "Contrat non précisé"}</p>
             <p>{job.description}</p>
-            {job.education_level && <p>Formation : {job.education_level}</p>}
-            {job.experience_required && <p>Expérience : {job.experience_required}</p>}
+
+            {job.education_level && (
+              <p>Formation : {job.education_level}</p>
+            )}
+
+            {job.experience_required && (
+              <p>Expérience : {job.experience_required}</p>
+            )}
+
+            <button
+              onClick={() => {
+                setSelectedJob(job);
+                setError("");
+                setSuccess("");
+              }}
+              style={{
+                background: "#155eef",
+                color: "white",
+                padding: "13px 22px",
+                border: "none",
+                borderRadius: "8px",
+                fontWeight: "bold",
+                marginTop: "10px"
+              }}
+            >
+              Postuler
+            </button>
+
+            {selectedJob?.id === job.id && (
+              <form onSubmit={submitApplication} style={{
+                marginTop: "20px",
+                padding: "15px",
+                background: "#f1f5ff",
+                borderRadius: "10px"
+              }}>
+                <h3>Formulaire de candidature</h3>
+
+                <input
+                  required
+                  placeholder="Nom et prénom"
+                  value={form.applicant_name}
+                  onChange={(e) => setForm({
+                    ...form,
+                    applicant_name: e.target.value
+                  })}
+                  style={fieldStyle}
+                />
+
+                <input
+                  required
+                  type="email"
+                  placeholder="Adresse e-mail"
+                  value={form.applicant_email}
+                  onChange={(e) => setForm({
+                    ...form,
+                    applicant_email: e.target.value
+                  })}
+                  style={fieldStyle}
+                />
+
+                <input
+                  required
+                  type="tel"
+                  placeholder="Numéro WhatsApp"
+                  value={form.phone}
+                  onChange={(e) => setForm({
+                    ...form,
+                    phone: e.target.value
+                  })}
+                  style={fieldStyle}
+                />
+
+                <textarea
+                  required
+                  placeholder="Présentez-vous et expliquez votre motivation"
+                  value={form.message}
+                  onChange={(e) => setForm({
+                    ...form,
+                    message: e.target.value
+                  })}
+                  style={{
+                    ...fieldStyle,
+                    minHeight: "110px"
+                  }}
+                />
+
+                <button
+                  type="submit"
+                  disabled={sending}
+                  style={{
+                    background: "#0b1f3a",
+                    color: "white",
+                    padding: "13px 22px",
+                    border: "none",
+                    borderRadius: "8px",
+                    width: "100%",
+                    fontWeight: "bold"
+                  }}
+                >
+                  {sending ? "Envoi en cours..." : "Envoyer ma candidature"}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setSelectedJob(null)}
+                  style={{
+                    padding: "10px",
+                    marginTop: "8px",
+                    border: "none",
+                    background: "transparent"
+                  }}
+                >
+                  Annuler
+                </button>
+              </form>
+            )}
           </article>
         ))}
       </section>
@@ -131,3 +320,14 @@ export default function Home() {
     </main>
   );
 }
+
+const fieldStyle = {
+  display: "block",
+  width: "100%",
+  boxSizing: "border-box",
+  padding: "13px",
+  marginBottom: "12px",
+  border: "1px solid #ccd3df",
+  borderRadius: "8px",
+  fontSize: "15px"
+};
