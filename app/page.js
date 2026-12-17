@@ -16,6 +16,10 @@ export default function Home() {
         const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
         const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
+        if (!url || !key) {
+          throw new Error("Configuration Supabase manquante.");
+        }
+
         const response = await fetch(
           `${url}/rest/v1/jobs?select=id,title,description,city,contract_type,education_level,experience_required,created_at&status=eq.published&order=created_at.desc`,
           {
@@ -27,7 +31,8 @@ export default function Home() {
         );
 
         if (!response.ok) {
-          throw new Error("Impossible de charger les offres.");
+          const details = await response.text();
+          throw new Error(`Erreur ${response.status} : ${details}`);
         }
 
         const data = await response.json();
