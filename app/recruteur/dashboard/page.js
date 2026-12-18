@@ -21,7 +21,15 @@ const emptyForm = {
 
 export default function RecruteurDashboard() {
   const router = useRouter();
+
   const [company, setCompany] = useState(null);
+  const [companyForm, setCompanyForm] = useState({
+    name: "",
+    email: "",
+    city: "",
+    description: ""
+  });
+
   const [jobs, setJobs] = useState([]);
   const [applications, setApplications] = useState([]);
   const [form, setForm] = useState(emptyForm);
@@ -29,6 +37,7 @@ export default function RecruteurDashboard() {
   const [message, setMessage] = useState("Chargement...");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [savingCompany, setSavingCompany] = useState(false);
 
   useEffect(() => {
     loadData();
@@ -79,6 +88,13 @@ export default function RecruteurDashboard() {
 
       setCompany(currentCompany);
 
+      setCompanyForm({
+        name: currentCompany.name || "",
+        email: currentCompany.email || "",
+        city: currentCompany.city || "",
+        description: currentCompany.description || ""
+      });
+
       const { data: jobsData, error: jobsError } =
         await supabase
           .from("jobs")
@@ -123,6 +139,46 @@ export default function RecruteurDashboard() {
       ...previous,
       [e.target.name]: e.target.value
     }));
+  }
+
+  function changeCompanyField(e) {
+    setCompanyForm((previous) => ({
+      ...previous,
+      [e.target.name]: e.target.value
+    }));
+  }
+
+  async function saveCompany(e) {
+    e.preventDefault();
+
+    if (!company || savingCompany) return;
+
+    setSavingCompany(true);
+    setMessage("Enregistrement du profil...");
+
+    try {
+      const { data, error } = await supabase
+        .from("companies")
+        .update({
+          name: companyForm.name,
+          email: companyForm.email,
+          city: companyForm.city,
+          description: companyForm.description
+        })
+        .eq("id", company.id)
+        .select()
+        .single();
+
+      if (error) throw error;
+
+      setCompany(data);
+      setMessage("Profil entreprise mis à jour avec succès.");
+
+    } catch (error) {
+      setMessage("Erreur : " + error.message);
+    } finally {
+      setSavingCompany(false);
+    }
   }
 
   async function saveJob(e) {
@@ -178,9 +234,9 @@ export default function RecruteurDashboard() {
 
     } catch (error) {
       setMessage("Erreur : " + error.message);
+    } finally {
+      setSaving(false);
     }
-
-    setSaving(false);
   }
 
   function editJob(job) {
@@ -217,9 +273,7 @@ export default function RecruteurDashboard() {
 
     setApplications((previous) =>
       previous.filter((application) =>
-        jobs.some((job) =>
-          job.id !== id && job.id === application.job_id
-        )
+        application.job_id !== id
       )
     );
 
@@ -269,6 +323,15 @@ export default function RecruteurDashboard() {
     return <main style={{ padding: 20 }}>Chargement...</main>;
   }
 
+  const inputStyle = {
+    display: "block",
+    width: "100%",
+    padding: 12,
+    marginTop: 5,
+    marginBottom: 12,
+    boxSizing: "border-box"
+  };
+
   return (
     <main style={{
       maxWidth: 850,
@@ -297,6 +360,61 @@ export default function RecruteurDashboard() {
 
       <hr />
 
+      <h2>Mon profil entreprise</h2>
+
+      <form onSubmit={saveCompany}>
+        <label>Nom de l'entreprise</label>
+        <input
+          name="name"
+          value={companyForm.name}
+          onChange={changeCompanyField}
+          required
+          style={inputStyle}
+        />
+
+        <label>E-mail professionnel</label>
+        <input
+          name="email"
+          type="email"
+          value={companyForm.email}
+          onChange={changeCompanyField}
+          required
+          style={inputStyle}
+        />
+
+        <label>Ville</label>
+        <input
+          name="city"
+          value={companyForm.city}
+          onChange={changeCompanyField}
+          required
+          style={inputStyle}
+        />
+
+        <label>Description de l'entreprise</label>
+        <textarea
+          name="description"
+          value={companyForm.description}
+          onChange={changeCompanyField}
+          rows={4}
+          style={inputStyle}
+        />
+
+        <button
+          type="submit"
+          disabled={savingCompany}
+          style={{ padding: 14 }}
+        >
+          {savingCompany
+            ? "Enregistrement..."
+            : "Enregistrer mon profil"}
+        </button>
+      </form>
+
+      <p>{message}</p>
+
+      <hr />
+
       <h2>Publier une offre</h2>
 
       <form onSubmit={saveJob}>
@@ -309,38 +427,24 @@ export default function RecruteurDashboard() {
         ].map(([name, label]) => (
           <div key={name} style={{ marginBottom: 12 }}>
             <label>{label}</label>
-
             <input
               name={name}
               value={form[name]}
               onChange={changeField}
               required
-              style={{
-                display: "block",
-                width: "100%",
-                padding: 12,
-                marginTop: 5,
-                boxSizing: "border-box"
-              }}
+              style={inputStyle}
             />
           </div>
         ))}
 
         <label>Description du poste</label>
-
         <textarea
           name="description"
           value={form.description}
           onChange={changeField}
           required
           rows={5}
-          style={{
-            display: "block",
-            width: "100%",
-            padding: 12,
-            marginTop: 5,
-            boxSizing: "border-box"
-          }}
+          style={inputStyle}
         />
 
         <button
@@ -369,8 +473,6 @@ export default function RecruteurDashboard() {
           </button>
         )}
       </form>
-
-      <p>{message}</p>
 
       <hr />
 
@@ -466,11 +568,7 @@ export default function RecruteurDashboard() {
               onChange={(e) =>
                 updateApplicationStatus(application.id, e.target.value)
               }
-              style={{
-                padding: 12,
-                width: "100%",
-                marginBottom: 12
-              }}
+              style={inputStyle}
             >
               <option value="pending">En attente</option>
               <option value="accepted">Acceptée</option>
