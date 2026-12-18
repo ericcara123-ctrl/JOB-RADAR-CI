@@ -4,31 +4,34 @@
 import { useState } from "react";
 
 export default function Suivi() {
-  const [email, setEmail] = useState("");
-  const [applications, setApplications] = useState([]);
+  const [token, setToken] = useState("");
+  const [application, setApplication] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [searched, setSearched] = useState(false);
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
-  async function searchApplications(e) {
+  async function searchApplication(e) {
     e.preventDefault();
 
     setLoading(true);
     setError("");
-    setApplications([]);
-    setSearched(false);
+    setApplication(null);
 
     try {
       const response = await fetch(
-        `${url}/rest/v1/applications?select=id,applicant_name,applicant_email,status,created_at,job_id,jobs(title,city)&applicant_email=eq.${encodeURIComponent(email.trim())}&order=created_at.desc`,
+        `${url}/rest/v1/rpc/get_application_tracking`,
         {
+          method: "POST",
           headers: {
             apikey: key,
-            Authorization: `Bearer ${key}`
-          }
+            Authorization: `Bearer ${key}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            p_tracking_token: token.trim(),
+          }),
         }
       );
 
@@ -36,52 +39,63 @@ export default function Suivi() {
         throw new Error(await response.text());
       }
 
-      const data = await response.json();
+      const result = await response.json();
 
-      setApplications(data);
-      setSearched(true);
+      if (!result || result.length === 0) {
+        throw new Error("Aucune candidature trouvée avec ce code.");
+      }
 
+      setApplication(result[0]);
     } catch (err) {
-      setError("Erreur : " + err.message);
+      setError(err.message);
     } finally {
       setLoading(false);
     }
   }
 
+  const statusLabels = {
+    pending: "En attente",
+    accepted: "Acceptée",
+    rejected: "Refusée",
+  };
+
   return (
     <main style={{
+      fontFamily: "Arial, sans-serif",
+      background: "#f4f7fb",
       minHeight: "100vh",
-      background: "#f7f9fc",
-      fontFamily: "Arial",
-      padding: "25px 6%"
+      padding: "30px 6%"
     }}>
       <div style={{
-        maxWidth: "650px",
-        margin: "auto"
+        maxWidth: "600px",
+        margin: "auto",
+        background: "white",
+        padding: "25px",
+        borderRadius: "12px"
       }}>
-        <h1 style={{ color: "#0b1f3a" }}>JOBIVOIRE</h1>
+        <h1 style={{ color: "#0b1f3a" }}>
+          JOBIVOIRE
+        </h1>
 
-        <h2>Suivi de mes candidatures</h2>
+        <h2>Suivre ma candidature</h2>
 
         <p>
-          Entrez l'adresse e-mail utilisée lors de votre candidature
-          pour consulter son état.
+          Saisissez le code personnel reçu après votre candidature.
         </p>
 
-        <form onSubmit={searchApplications}>
+        <form onSubmit={searchApplication}>
           <input
-            type="email"
             required
-            placeholder="Votre adresse e-mail"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            value={token}
+            onChange={(e) => setToken(e.target.value)}
+            placeholder="Votre code de suivi"
             style={{
               width: "100%",
               boxSizing: "border-box",
-              padding: 14,
+              padding: "14px",
               border: "1px solid #ccc",
-              borderRadius: 8,
-              marginBottom: 12
+              borderRadius: "8px",
+              marginBottom: "15px"
             }}
           />
 
@@ -90,79 +104,58 @@ export default function Suivi() {
             disabled={loading}
             style={{
               width: "100%",
-              padding: 14,
+              padding: "14px",
               background: "#155eef",
               color: "white",
               border: "none",
-              borderRadius: 8,
+              borderRadius: "8px",
               fontWeight: "bold"
             }}
           >
-            {loading ? "Recherche..." : "Consulter mes candidatures"}
+            {loading ? "Recherche..." : "Consulter ma candidature"}
           </button>
         </form>
 
         {error && (
-          <p style={{ color: "red" }}>{error}</p>
+          <p style={{ color: "red", marginTop: "20px" }}>
+            {error}
+          </p>
         )}
 
-        {searched && applications.length === 0 && (
-          <p>Aucune candidature trouvée pour cette adresse e-mail.</p>
+        {application && (
+          <div style={{
+            marginTop: "25px",
+            padding: "20px",
+            background: "#eef4ff",
+            borderRadius: "10px"
+          }}>
+            <h3>Résultat de votre candidature</h3>
+
+            <p>
+              <strong>Offre :</strong> {application.job_title}
+            </p>
+
+            <p>
+              <strong>Ville :</strong> {application.city}
+            </p>
+
+            <p>
+              <strong>Statut :</strong>{" "}
+              {statusLabels[application.status] || application.status}
+            </p>
+
+            <p>
+              <strong>Date :</strong>{" "}
+              {new Date(application.created_at).toLocaleDateString("fr-FR")}
+            </p>
+          </div>
         )}
 
-        {applications.map((application) => {
-          const status = application.status || "pending";
-
-          const statusLabels = {
-            pending: "En attente",
-            accepted: "Acceptée",
-            rejected: "Refusée"
-          };
-
-          const statusColors = {
-            pending: "#b7791f",
-            accepted: "#16803c",
-            rejected: "#c53030"
-          };
-
-          return (
-            <article
-              key={application.id}
-              style={{
-                background: "white",
-                padding: 18,
-                marginTop: 18,
-                borderRadius: 10,
-                border: "1px solid #ddd"
-              }}
-            >
-              <h3>
-                {application.jobs?.title || "Offre d'emploi"}
-              </h3>
-
-              <p>
-                Ville : {application.jobs?.city || "Non précisée"}
-              </p>
-
-              <p>
-                Candidat : {application.applicant_name}
-              </p>
-
-              <p>
-                Date :{" "}
-                {new Date(application.created_at).toLocaleDateString("fr-FR")}
-              </p>
-
-              <p style={{
-                color: statusColors[status] || "#333",
-                fontWeight: "bold",
-                fontSize: 18
-              }}>
-                Statut : {statusLabels[status] || "En attente"}
-              </p>
-            </article>
-          );
-        })}
+        <p style={{ marginTop: "25px" }}>
+          <a href="/" style={{ color: "#155eef" }}>
+            Retour à l'accueil
+          </a>
+        </p>
       </div>
     </main>
   );
