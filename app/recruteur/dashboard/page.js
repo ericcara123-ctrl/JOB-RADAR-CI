@@ -24,6 +24,7 @@ export default function RecruteurDashboard() {
 
   const [company, setCompany] = useState(null);
   const [jobs, setJobs] = useState([]);
+  const [applications, setApplications] = useState([]);
   const [form, setForm] = useState(emptyForm);
   const [editingId, setEditingId] = useState(null);
   const [message, setMessage] = useState("Chargement...");
@@ -35,6 +36,8 @@ export default function RecruteurDashboard() {
   }, []);
 
   async function loadData() {
+    setLoading(true);
+
     try {
       const { data: sessionData, error: sessionError } =
         await supabase.auth.getSession();
@@ -53,11 +56,7 @@ export default function RecruteurDashboard() {
           .eq("user_id", user.id)
           .maybeSingle();
 
-      if (companyError) {
-        setMessage("Erreur profil : " + companyError.message);
-        setLoading(false);
-        return;
-      }
+      if (companyError) throw companyError;
 
       let currentCompany = companyData;
 
@@ -75,14 +74,7 @@ export default function RecruteurDashboard() {
             .select()
             .single();
 
-        if (insertError) {
-          setMessage(
-            "Impossible de créer le profil : " +
-            insertError.message
-          );
-          setLoading(false);
-          return;
-        }
+        if (insertError) throw insertError;
 
         currentCompany = newCompany;
       }
@@ -96,17 +88,36 @@ export default function RecruteurDashboard() {
           .eq("company_id", currentCompany.id)
           .order("created_at", { ascending: false });
 
-      if (jobsError) {
-        setMessage("Erreur offres : " + jobsError.message);
-      } else {
-        setJobs(jobsData || []);
+      if (jobsError) throw jobsError;
+
+      const currentJobs = jobsData || [];
+      setJobs(currentJobs);
+
+      if (currentJobs.length === 0) {
+        setApplications([]);
         setMessage("");
+        return;
       }
+
+      const jobIds = currentJobs.map((job) => job.id);
+
+      const { data: applicationsData, error: applicationsError } =
+        await supabase
+          .from("applications")
+          .select("*")
+          .in("job_id", jobIds)
+          .order("created_at", { ascending: false });
+
+      if (applicationsError) throw applicationsError;
+
+      setApplications(applicationsData || []);
+      setMessage("");
+
     } catch (error) {
       setMessage("Erreur : " + error.message);
+    } finally {
+      setLoading(false);
     }
-
-    setLoading(false);
   }
 
   function changeField(e) {
@@ -159,14 +170,13 @@ export default function RecruteurDashboard() {
         if (error) throw error;
 
         setJobs((previous) => [data, ...previous]);
-
-        setMessage(
-          "Votre offre a été envoyée pour validation."
-        );
+        setMessage("Votre offre a été envoyée pour validation.");
       }
 
       setForm(emptyForm);
       setEditingId(null);
+      await loadData();
+
     } catch (error) {
       setMessage("Erreur : " + error.message);
     }
@@ -206,12 +216,32 @@ export default function RecruteurDashboard() {
       previous.filter((job) => job.id !== id)
     );
 
+    setApplications((previous) =>
+      previous.filter((application) =>
+        jobs.some((job) =>
+          job.id !== id && job.id === application.job_id
+        )
+      )
+    );
+
     setMessage("Offre supprimée.");
   }
 
   async function logout() {
     await supabase.auth.signOut();
     router.replace("/recruteur/connexion");
+  }
+
+  function formatDate(date) {
+    if (!date) return "Date non disponible";
+
+    return new Date(date).toLocaleString("fr-FR", {
+      day: "2-digit",
+      month: "long",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit"
+    });
   }
 
   if (loading) {
@@ -236,12 +266,16 @@ export default function RecruteurDashboard() {
       )}
 
       <button onClick={logout}>Déconnexion</button>
+      <button
+        onClick={loadData}
+        style={{ marginLeft: 10 }}
+      >
+        Actualiser
+      </button>
 
       <hr />
 
-      <h2>
-        {editingId ? "Modifier une offre" : "Publier une offre"}
-      </h2>
+      <h2>Publier une offre</h2>
 
       <form onSubmit={saveJob}>
         {[
@@ -348,6 +382,59 @@ export default function RecruteurDashboard() {
           </button>
         </article>
       ))}
+
+      <hr />
+
+      <h2>Candidatures reçues ({applications.length})</h2>
+
+      {applications.length === 0 && (
+        <p>Aucune candidature reçue pour le moment.</p>
+      )}
+
+      {applications.map((application) => {
+        const relatedJob = jobs.find(
+          (job) => job.id === application.job_id
+        );
+
+        return (
+          <article
+            key={application.id}
+            style={{
+              border: "1px solid #ddd",
+              padding: 15,
+              marginBottom: 15,
+              borderRadius: 8
+            }}
+          >
+            <h3>{application.applicant_name}</h3>
+
+            <p>
+              <strong>Offre :</strong>{" "}
+              {relatedJob?.title || "Offre inconnue"}
+            </p>
+
+            <p>
+              <strong>E-mail :</strong>{" "}
+              {application.applicant_email || "Non renseigné"}
+            </p>
+
+            <p>
+              <strong>Téléphone :</strong>{" "}
+              {application.phone || "Non renseigné"}
+            </p>
+
+            <p>
+              <strong>Message :</strong>{" "}
+              {application.message || "Aucun message"}
+            </p>
+
+            <p>
+              <strong>Reçue le :</strong>{" "}
+              {formatDate(application.created_at)}
+            </p>
+          </article>
+        );
+      })}
     </main>
   );
 }
