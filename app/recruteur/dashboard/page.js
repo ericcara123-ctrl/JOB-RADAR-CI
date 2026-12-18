@@ -1,5 +1,5 @@
 
-"use client"; 
+"use client";
 // Déclenchement du déploiement Vercel
 
 import { useEffect, useState } from "react";
@@ -188,12 +188,12 @@ export default function RecruteurDashboard() {
     if (!company || saving) return;
 
     setSaving(true);
-    setMessage("Envoi en cours...");
+    setMessage("Publication en cours...");
 
     const jobData = {
       ...form,
       company_id: company.id,
-      status: "pending"
+      status: "published"
     };
 
     try {
@@ -214,7 +214,7 @@ export default function RecruteurDashboard() {
           )
         );
 
-        setMessage("Offre modifiée et envoyée pour validation.");
+        setMessage("Offre modifiée et publiée avec succès.");
 
       } else {
         const { data, error } = await supabase
@@ -226,7 +226,7 @@ export default function RecruteurDashboard() {
         if (error) throw error;
 
         setJobs((previous) => [data, ...previous]);
-        setMessage("Votre offre a été envoyée pour validation.");
+        setMessage("Votre offre est publiée avec succès !");
       }
 
       setForm(emptyForm);
@@ -454,10 +454,10 @@ export default function RecruteurDashboard() {
           style={{ padding: 14, marginTop: 15 }}
         >
           {saving
-            ? "Envoi en cours..."
+            ? "Publication en cours..."
             : editingId
-              ? "Enregistrer"
-              : "Envoyer pour validation"}
+              ? "Enregistrer et publier"
+              : "Publier l'offre"}
         </button>
 
         {editingId && (
