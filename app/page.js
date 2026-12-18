@@ -1,333 +1,54 @@
+CREATE OR REPLACE FUNCTION public.submit_application(
+  p_job_id UUID,
+  p_applicant_name TEXT,
+  p_applicant_email TEXT,
+  p_phone TEXT,
+  p_message TEXT
+)
+RETURNS UUID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_token UUID;
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM public.jobs
+    WHERE id = p_job_id AND status = 'published'
+  ) THEN
+    RAISE EXCEPTION 'Cette offre n’est pas disponible.';
+  END IF;
 
-"use client";
+  IF COALESCE(trim(p_applicant_name), '') = ''
+     OR COALESCE(trim(p_applicant_email), '') = ''
+     OR COALESCE(trim(p_phone), '') = ''
+     OR COALESCE(trim(p_message), '') = '' THEN
+    RAISE EXCEPTION 'Tous les champs sont obligatoires.';
+  END IF;
 
-import { useEffect, useState } from "react";
+  INSERT INTO public.applications (
+    job_id,
+    applicant_name,
+    applicant_email,
+    phone,
+    message
+  )
+  VALUES (
+    p_job_id,
+    trim(p_applicant_name),
+    trim(p_applicant_email),
+    trim(p_phone),
+    trim(p_message)
+  )
+  RETURNING tracking_token INTO v_token;
 
-export default function Home() {
-  const [jobs, setJobs] = useState([]);
-  const [search, setSearch] = useState("");
-  const [city, setCity] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [selectedJob, setSelectedJob] = useState(null);
-  const [form, setForm] = useState({
-    applicant_name: "",
-    applicant_email: "",
-    phone: "",
-    message: "",
-  });
-  const [sending, setSending] = useState(false);
-  const [success, setSuccess] = useState("");
+  RETURN v_token;
+END;
+$$;
 
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+REVOKE ALL ON FUNCTION public.submit_application(UUID, TEXT, TEXT, TEXT, TEXT)
+FROM PUBLIC, anon, authenticated;
 
-  useEffect(() => {
-    async function loadJobs() {
-      try {
-        if (!url || !key) {
-          throw new Error("Configuration Supabase manquante.");
-        }
-
-        const response = await fetch(
-          `${url}/rest/v1/jobs?select=id,title,description,city,contract_type,education_level,experience_required,created_at&status=eq.published&order=created_at.desc`,
-          {
-            headers: {
-              apikey: key,
-              Authorization: `Bearer ${key}`,
-            },
-          }
-        );
-
-        if (!response.ok) {
-          throw new Error(await response.text());
-        }
-
-        setJobs(await response.json());
-      } catch (err) {
-        setError(err.message);
-      } finally {
-        setLoading(false);
-      }
-    }
-
-    loadJobs();
-  }, [url, key]);
-
-  async function submitApplication(e) {
-    e.preventDefault();
-
-    if (!selectedJob) return;
-
-    setSending(true);
-    setError("");
-    setSuccess("");
-
-    try {
-      const response = await fetch(
-        `${url}/rest/v1/applications`,
-        {
-          method: "POST",
-          headers: {
-            apikey: key,
-            Authorization: `Bearer ${key}`,
-            "Content-Type": "application/json",
-            Prefer: "return=minimal",
-          },
-          body: JSON.stringify({
-            job_id: selectedJob.id,
-            applicant_name: form.applicant_name,
-            applicant_email: form.applicant_email,
-            phone: form.phone,
-            message: form.message,
-          }),
-        }
-      );
-
-      if (!response.ok) {
-        throw new Error(await response.text());
-      }
-
-      setSuccess("Votre candidature a été envoyée avec succès !");
-      setForm({
-        applicant_name: "",
-        applicant_email: "",
-        phone: "",
-        message: "",
-      });
-      setSelectedJob(null);
-    } catch (err) {
-      setError("Impossible d'envoyer la candidature : " + err.message);
-    } finally {
-      setSending(false);
-    }
-  }
-
-  const filteredJobs = jobs.filter((job) =>
-    `${job.title} ${job.description || ""}`
-      .toLowerCase()
-      .includes(search.toLowerCase()) &&
-    (job.city || "").toLowerCase().includes(city.toLowerCase())
-  );
-
-  return (
-    <main style={{
-      fontFamily: "Arial, sans-serif",
-      color: "#172033",
-      background: "#f7f9fc",
-      minHeight: "100vh"
-    }}>
-      <header style={{
-        padding: "22px 6%",
-        background: "#0b1f3a",
-        color: "white",
-        textAlign: "center"
-      }}>
-        <h2>JOBIVOIRE</h2>
-        <p>L'emploi à portée de main.</p>
-      </header>
-
-      <section style={{
-        background: "#eef4ff",
-        padding: "45px 6%",
-        textAlign: "center"
-      }}>
-        <h1>Trouvez votre prochain emploi</h1>
-        <p>Les opportunités professionnelles en Côte d'Ivoire.</p>
-
-        <input
-          placeholder="Métier ou mot-clé"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          style={{
-            padding: "14px",
-            margin: "6px",
-            borderRadius: "8px",
-            border: "1px solid #ccc",
-            maxWidth: "100%"
-          }}
-        />
-
-        <input
-          placeholder="Ville"
-          value={city}
-          onChange={(e) => setCity(e.target.value)}
-          style={{
-            padding: "14px",
-            margin: "6px",
-            borderRadius: "8px",
-            border: "1px solid #ccc",
-            maxWidth: "100%"
-          }}
-        />
-      </section>
-
-      <section style={{ padding: "30px 6%", maxWidth: "850px", margin: "auto" }}>
-        <h2>Offres d'emploi</h2>
-
-        {loading && <p>Chargement des offres...</p>}
-        {error && <p style={{ color: "red" }}>{error}</p>}
-        {success && <p style={{ color: "green" }}>{success}</p>}
-
-        {!loading && !error && (
-          <p>{filteredJobs.length} offre(s) trouvée(s)</p>
-        )}
-
-        {!loading && !error && filteredJobs.length === 0 && (
-          <p>Aucune offre publiée pour le moment.</p>
-        )}
-
-        {filteredJobs.map((job) => (
-          <article key={job.id} style={{
-            padding: "20px",
-            marginBottom: "18px",
-            background: "white",
-            border: "1px solid #e1e5ed",
-            borderRadius: "12px"
-          }}>
-            <h3>{job.title}</h3>
-            <p>{job.city}</p>
-            <p>{job.contract_type || "Contrat non précisé"}</p>
-            <p>{job.description}</p>
-
-            {job.education_level && (
-              <p>Formation : {job.education_level}</p>
-            )}
-
-            {job.experience_required && (
-              <p>Expérience : {job.experience_required}</p>
-            )}
-
-            <button
-              onClick={() => {
-                setSelectedJob(job);
-                setError("");
-                setSuccess("");
-              }}
-              style={{
-                background: "#155eef",
-                color: "white",
-                padding: "13px 22px",
-                border: "none",
-                borderRadius: "8px",
-                fontWeight: "bold",
-                marginTop: "10px"
-              }}
-            >
-              Postuler
-            </button>
-
-            {selectedJob?.id === job.id && (
-              <form onSubmit={submitApplication} style={{
-                marginTop: "20px",
-                padding: "15px",
-                background: "#f1f5ff",
-                borderRadius: "10px"
-              }}>
-                <h3>Formulaire de candidature</h3>
-
-                <input
-                  required
-                  placeholder="Nom et prénom"
-                  value={form.applicant_name}
-                  onChange={(e) => setForm({
-                    ...form,
-                    applicant_name: e.target.value
-                  })}
-                  style={fieldStyle}
-                />
-
-                <input
-                  required
-                  type="email"
-                  placeholder="Adresse e-mail"
-                  value={form.applicant_email}
-                  onChange={(e) => setForm({
-                    ...form,
-                    applicant_email: e.target.value
-                  })}
-                  style={fieldStyle}
-                />
-
-                <input
-                  required
-                  type="tel"
-                  placeholder="Numéro WhatsApp"
-                  value={form.phone}
-                  onChange={(e) => setForm({
-                    ...form,
-                    phone: e.target.value
-                  })}
-                  style={fieldStyle}
-                />
-
-                <textarea
-                  required
-                  placeholder="Présentez-vous et expliquez votre motivation"
-                  value={form.message}
-                  onChange={(e) => setForm({
-                    ...form,
-                    message: e.target.value
-                  })}
-                  style={{
-                    ...fieldStyle,
-                    minHeight: "110px"
-                  }}
-                />
-
-                <button
-                  type="submit"
-                  disabled={sending}
-                  style={{
-                    background: "#0b1f3a",
-                    color: "white",
-                    padding: "13px 22px",
-                    border: "none",
-                    borderRadius: "8px",
-                    width: "100%",
-                    fontWeight: "bold"
-                  }}
-                >
-                  {sending ? "Envoi en cours..." : "Envoyer ma candidature"}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setSelectedJob(null)}
-                  style={{
-                    padding: "10px",
-                    marginTop: "8px",
-                    border: "none",
-                    background: "transparent"
-                  }}
-                >
-                  Annuler
-                </button>
-              </form>
-            )}
-          </article>
-        ))}
-      </section>
-
-      <footer style={{
-        background: "#0b1f3a",
-        color: "white",
-        padding: "25px",
-        textAlign: "center"
-      }}>
-        © 2026 JOBIVOIRE - L'emploi à portée de main.
-      </footer>
-    </main>
-  );
-}
-
-const fieldStyle = {
-  display: "block",
-  width: "100%",
-  boxSizing: "border-box",
-  padding: "13px",
-  marginBottom: "12px",
-  border: "1px solid #ccd3df",
-  borderRadius: "8px",
-  fontSize: "15px"
-};
+GRANT EXECUTE ON FUNCTION public.submit_application(UUID, TEXT, TEXT, TEXT, TEXT)
+TO anon, authenticated;
