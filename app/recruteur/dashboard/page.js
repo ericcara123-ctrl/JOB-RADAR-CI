@@ -1,5 +1,6 @@
 
 "use client"; 
+// Déclenchement du déploiement Vercel
 
 import { useEffect, useState } from "react";
 import { createClient } from "@supabase/supabase-js";
