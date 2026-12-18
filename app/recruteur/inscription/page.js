@@ -3,37 +3,28 @@
 
 import { useState } from "react";
 import { createClient } from "@supabase/supabase-js";
+import { useRouter } from "next/navigation";
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL,
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
 );
 
-export default function InscriptionRecruteur() {
-  const [form, setForm] = useState({
-    name: "",
-    email: "",
-    password: "",
-    city: "",
-    phone: "",
-    description: ""
-  });
-
+export default function ConnexionRecruteur() {
+  const router = useRouter();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
 
-  function change(e) {
-    setForm({ ...form, [e.target.name]: e.target.value });
-  }
-
-  async function register(e) {
+  async function login(e) {
     e.preventDefault();
     setLoading(true);
     setMessage("");
 
-    const { data, error } = await supabase.auth.signUp({
-      email: form.email,
-      password: form.password
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email,
+      password
     });
 
     if (error) {
@@ -42,94 +33,82 @@ export default function InscriptionRecruteur() {
       return;
     }
 
-    if (!data.user) {
-      setMessage("Inscription impossible. Réessaie.");
-      setLoading(false);
-      return;
-    }
+    const user = data.user;
 
-    if (!data.session) {
-      setMessage(
-        "Compte créé. Vérifie ton e-mail pour confirmer ton inscription, puis connecte-toi."
-      );
-      setLoading(false);
-      return;
-    }
-
-    const { error: companyError } = await supabase
+    const { data: company, error: searchError } = await supabase
       .from("companies")
-      .insert([{
-        user_id: data.user.id,
-        name: form.name,
-        email: form.email,
-        city: form.city,
-        phone: form.phone,
-        description: form.description
-      }]);
+      .select("id")
+      .eq("user_id", user.id)
+      .maybeSingle();
 
-    if (companyError) {
-      setMessage(
-        "Compte créé, mais profil entreprise non enregistré : " +
-        companyError.message
-      );
-    } else {
-      setMessage("Inscription réussie ! Ton compte entreprise est créé.");
+    if (searchError) {
+      setMessage("Erreur de vérification : " + searchError.message);
+      setLoading(false);
+      return;
     }
 
-    setLoading(false);
+    if (!company) {
+      const metadata = user.user_metadata || {};
+
+      const { error: insertError } = await supabase
+        .from("companies")
+        .insert([{
+          user_id: user.id,
+          name: metadata.company_name || user.email.split("@")[0],
+          email: user.email,
+          city: metadata.city || "Abidjan",
+          phone: metadata.phone || null,
+          description: metadata.description || "Profil entreprise"
+        }]);
+
+      if (insertError) {
+        setMessage("Erreur de création du profil : " + insertError.message);
+        setLoading(false);
+        return;
+      }
+    }
+
+    router.push("/recruteur/dashboard");
   }
 
   return (
     <main style={{
-      maxWidth: 550,
+      maxWidth: 450,
       margin: "auto",
       padding: 20,
       fontFamily: "Arial"
     }}>
       <h1>JOBIVOIRE</h1>
-      <h2>Créer un compte entreprise</h2>
-      <p>Inscris ton entreprise pour recruter sur JOBIVOIRE.</p>
+      <h2>Connexion recruteur</h2>
+      <p>Connecte-toi pour gérer tes offres d'emploi.</p>
 
-      <form onSubmit={register}>
-        {[
-          ["name", "Nom de l'entreprise", "text"],
-          ["email", "Adresse e-mail", "email"],
-          ["password", "Mot de passe (8 caractères minimum)", "password"],
-          ["city", "Ville", "text"],
-          ["phone", "Téléphone / WhatsApp", "tel"]
-        ].map(([name, label, type]) => (
-          <div key={name} style={{ marginBottom: 15 }}>
-            <label>{label}</label>
-            <input
-              name={name}
-              type={type}
-              value={form[name]}
-              onChange={change}
-              required
-              minLength={name === "password" ? 8 : undefined}
-              style={{
-                display: "block",
-                width: "100%",
-                padding: 12,
-                marginTop: 5,
-                boxSizing: "border-box"
-              }}
-            />
-          </div>
-        ))}
-
-        <label>Description de l'entreprise</label>
-        <textarea
-          name="description"
-          value={form.description}
-          onChange={change}
-          rows={4}
+      <form onSubmit={login}>
+        <label>Adresse e-mail</label>
+        <input
+          type="email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
           required
           style={{
             display: "block",
             width: "100%",
             padding: 12,
-            marginTop: 5,
+            margin: "8px 0 16px",
+            boxSizing: "border-box"
+          }}
+        />
+
+        <label>Mot de passe</label>
+        <input
+          type="password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          required
+          style={{
+            display: "block",
+            width: "100%",
+            padding: 12,
+            margin: "8px 0 16px",
             boxSizing: "border-box"
           }}
         />
@@ -137,13 +116,20 @@ export default function InscriptionRecruteur() {
         <button
           type="submit"
           disabled={loading}
-          style={{ padding: 14, marginTop: 20, width: "100%" }}
+          style={{ padding: 14, width: "100%" }}
         >
-          {loading ? "Inscription..." : "Créer mon compte"}
+          {loading ? "Connexion..." : "Se connecter"}
         </button>
       </form>
 
       <p>{message}</p>
+
+      <p>
+        Pas encore de compte ?{" "}
+        <a href="/recruteur/inscription">
+          Créer un compte entreprise
+        </a>
+      </p>
     </main>
   );
 }
