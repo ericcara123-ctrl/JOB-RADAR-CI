@@ -21,7 +21,6 @@ const emptyForm = {
 
 export default function RecruteurDashboard() {
   const router = useRouter();
-
   const [company, setCompany] = useState(null);
   const [jobs, setJobs] = useState([]);
   const [applications, setApplications] = useState([]);
@@ -75,7 +74,6 @@ export default function RecruteurDashboard() {
             .single();
 
         if (insertError) throw insertError;
-
         currentCompany = newCompany;
       }
 
@@ -160,6 +158,7 @@ export default function RecruteurDashboard() {
         );
 
         setMessage("Offre modifiée et envoyée pour validation.");
+
       } else {
         const { data, error } = await supabase
           .from("jobs")
@@ -227,6 +226,28 @@ export default function RecruteurDashboard() {
     setMessage("Offre supprimée.");
   }
 
+  async function updateApplicationStatus(id, newStatus) {
+    const { data, error } = await supabase
+      .from("applications")
+      .update({ status: newStatus })
+      .eq("id", id)
+      .select()
+      .single();
+
+    if (error) {
+      setMessage("Erreur de modification : " + error.message);
+      return;
+    }
+
+    setApplications((previous) =>
+      previous.map((application) =>
+        application.id === id ? data : application
+      )
+    );
+
+    setMessage("Statut de la candidature mis à jour.");
+  }
+
   async function logout() {
     await supabase.auth.signOut();
     router.replace("/recruteur/connexion");
@@ -266,6 +287,7 @@ export default function RecruteurDashboard() {
       )}
 
       <button onClick={logout}>Déconnexion</button>
+
       <button
         onClick={loadData}
         style={{ marginLeft: 10 }}
@@ -287,6 +309,7 @@ export default function RecruteurDashboard() {
         ].map(([name, label]) => (
           <div key={name} style={{ marginBottom: 12 }}>
             <label>{label}</label>
+
             <input
               name={name}
               value={form[name]}
@@ -304,6 +327,7 @@ export default function RecruteurDashboard() {
         ))}
 
         <label>Description du poste</label>
+
         <textarea
           name="description"
           value={form.description}
@@ -432,6 +456,26 @@ export default function RecruteurDashboard() {
               <strong>Reçue le :</strong>{" "}
               {formatDate(application.created_at)}
             </p>
+
+            <p>
+              <strong>Statut de la candidature :</strong>
+            </p>
+
+            <select
+              value={application.status || "pending"}
+              onChange={(e) =>
+                updateApplicationStatus(application.id, e.target.value)
+              }
+              style={{
+                padding: 12,
+                width: "100%",
+                marginBottom: 12
+              }}
+            >
+              <option value="pending">En attente</option>
+              <option value="accepted">Acceptée</option>
+              <option value="rejected">Refusée</option>
+            </select>
           </article>
         );
       })}
