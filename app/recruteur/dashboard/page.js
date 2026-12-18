@@ -1,4 +1,3 @@
-
 "use client";
 // Déclenchement du déploiement Vercel
 
@@ -35,14 +34,69 @@ export default function RecruteurDashboard() {
   const [applications, setApplications] = useState([]);
   const [form, setForm] = useState(emptyForm);
   const [editingId, setEditingId] = useState(null);
+
   const [message, setMessage] = useState("Chargement...");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [savingCompany, setSavingCompany] = useState(false);
 
+  // Notifications
+  const [newApplications, setNewApplications] = useState(0);
+  const [notificationMessage, setNotificationMessage] = useState("");
+
   useEffect(() => {
     loadData();
   }, []);
+
+  // Écoute automatique des nouvelles candidatures
+  useEffect(() => {
+    if (jobs.length === 0) return;
+
+    const channel = supabase
+      .channel("nouvelles-candidatures-recruteur")
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "applications"
+        },
+        (payload) => {
+          const incoming = payload.new;
+
+          const belongsToCompany = jobs.some(
+            (job) => job.id === incoming.job_id
+          );
+
+          if (!belongsToCompany) return;
+
+          setApplications((previous) => {
+            if (
+              previous.some(
+                (application) => application.id === incoming.id
+              )
+            ) {
+              return previous;
+            }
+
+            return [incoming, ...previous];
+          });
+
+          setNewApplications((previous) => previous + 1);
+
+          setNotificationMessage(
+            "Nouvelle candidature reçue de " +
+            (incoming.applicant_name || "un candidat") +
+            " !"
+          );
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [jobs]);
 
   async function loadData() {
     setLoading(true);
@@ -84,6 +138,7 @@ export default function RecruteurDashboard() {
             .single();
 
         if (insertError) throw insertError;
+
         currentCompany = newCompany;
       }
 
@@ -303,6 +358,15 @@ export default function RecruteurDashboard() {
     setMessage("Statut de la candidature mis à jour.");
   }
 
+  function openNotifications() {
+    setNewApplications(0);
+    setNotificationMessage("");
+
+    document
+      .getElementById("applications-section")
+      ?.scrollIntoView({ behavior: "smooth" });
+  }
+
   async function logout() {
     await supabase.auth.signOut();
     router.replace("/recruteur/connexion");
@@ -342,6 +406,46 @@ export default function RecruteurDashboard() {
     }}>
       <h1>JOBIVOIRE</h1>
       <h2>Espace recruteur</h2>
+
+      {/* Cloche de notifications */}
+      <button
+        onClick={openNotifications}
+        style={{
+          padding: 14,
+          borderRadius: 8,
+          border: "1px solid #ddd",
+          background: "#f5f5f5",
+          fontSize: 17,
+          cursor: "pointer",
+          marginBottom: 15
+        }}
+      >
+        🔔 Notifications
+        {newApplications > 0 && (
+          <strong style={{
+            background: "#dc2626",
+            color: "white",
+            borderRadius: 20,
+            padding: "3px 8px",
+            marginLeft: 8
+          }}>
+            {newApplications}
+          </strong>
+        )}
+      </button>
+
+      {notificationMessage && (
+        <div style={{
+          padding: 15,
+          background: "#e0f2fe",
+          border: "1px solid #38bdf8",
+          borderRadius: 8,
+          marginBottom: 15
+        }}>
+          <strong>🔔 {notificationMessage}</strong>
+          <p>Consulte tes candidatures reçues.</p>
+        </div>
+      )}
 
       {company && (
         <>
@@ -512,7 +616,9 @@ export default function RecruteurDashboard() {
 
       <hr />
 
-      <h2>Candidatures reçues ({applications.length})</h2>
+      <h2 id="applications-section">
+        Candidatures reçues ({applications.length})
+      </h2>
 
       {applications.length === 0 && (
         <p>Aucune candidature reçue pour le moment.</p>
@@ -567,7 +673,10 @@ export default function RecruteurDashboard() {
             <select
               value={application.status || "pending"}
               onChange={(e) =>
-                updateApplicationStatus(application.id, e.target.value)
+                updateApplicationStatus(
+                  application.id,
+                  e.target.value
+                )
               }
               style={inputStyle}
             >
