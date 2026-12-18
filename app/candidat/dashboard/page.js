@@ -27,11 +27,6 @@ export default function DashboardCandidat() {
 
       try {
         const user = JSON.parse(savedUser);
-
-        if (!user.email) {
-          throw new Error("Adresse e-mail introuvable.");
-        }
-
         setName(user.email);
 
         const response = await fetch(
@@ -47,9 +42,7 @@ export default function DashboardCandidat() {
         const data = await response.json();
 
         if (!response.ok) {
-          throw new Error(
-            data.message || data.details || "Impossible de charger les candidatures."
-          );
+          throw new Error(data.message || "Impossible de charger les candidatures.");
         }
 
         setApplications(data);
@@ -86,10 +79,8 @@ export default function DashboardCandidat() {
       padding: "25px 6%",
       fontFamily: "Arial, sans-serif"
     }}>
-      <div style={{
-        maxWidth: "850px",
-        margin: "auto"
-      }}>
+      <div style={{ maxWidth: "850px", margin: "auto" }}>
+
         <header style={{
           background: "#0b1f3a",
           color: "white",
@@ -103,20 +94,17 @@ export default function DashboardCandidat() {
         }}>
           <div>
             <h1 style={{ margin: 0 }}>JOBIVOIRE</h1>
-            <p style={{ marginBottom: 0 }}>Espace candidat</p>
+            <p>Espace candidat</p>
           </div>
 
-          <button
-            onClick={logout}
-            style={{
-              padding: "11px 16px",
-              background: "white",
-              color: "#0b1f3a",
-              border: "none",
-              borderRadius: "7px",
-              fontWeight: "bold"
-            }}
-          >
+          <button onClick={logout} style={{
+            padding: "11px 16px",
+            background: "white",
+            color: "#0b1f3a",
+            border: "none",
+            borderRadius: "7px",
+            fontWeight: "bold"
+          }}>
             Déconnexion
           </button>
         </header>
@@ -130,61 +118,53 @@ export default function DashboardCandidat() {
           <h2>Bienvenue !</h2>
           <p>{name}</p>
 
+          <a href="/candidat/profil" style={{
+            display: "inline-block",
+            padding: "13px 18px",
+            background: "#155eef",
+            color: "white",
+            textDecoration: "none",
+            borderRadius: "8px",
+            fontWeight: "bold",
+            marginBottom: "20px"
+          }}>
+            Mon profil
+          </a>
+
           <h3>Mes candidatures</h3>
 
           {loading && <p>Chargement des candidatures...</p>}
 
-          {error && (
-            <p style={{ color: "red" }}>{error}</p>
-          )}
+          {error && <p style={{ color: "red" }}>{error}</p>}
 
           {!loading && !error && applications.length === 0 && (
-            <p>
-              Aucune candidature trouvée pour cette adresse e-mail.
-            </p>
+            <p>Aucune candidature trouvée.</p>
           )}
 
           {!loading && applications.map((application) => (
-            <article
-              key={application.id}
-              style={{
-                border: "1px solid #ddd",
-                borderRadius: "10px",
-                padding: "16px",
-                marginTop: "15px"
-              }}
-            >
-              <h3>
-                {application.jobs?.title || "Offre d'emploi"}
-              </h3>
-
+            <article key={application.id} style={{
+              border: "1px solid #ddd",
+              borderRadius: "10px",
+              padding: "16px",
+              marginTop: "15px"
+            }}>
+              <h3>{application.jobs?.title || "Offre d'emploi"}</h3>
+              <p>Ville : {application.jobs?.city || "Non précisée"}</p>
               <p>
-                Ville : {application.jobs?.city || "Non précisée"}
+                Statut : <strong>{translateStatus(application.status)}</strong>
               </p>
-
               <p>
-                Statut : <strong>
-                  {translateStatus(application.status)}
-                </strong>
-              </p>
-
-              <p>
-                Date : {
-                  new Date(application.created_at).toLocaleDateString("fr-FR")
-                }
+                Date : {new Date(application.created_at).toLocaleDateString("fr-FR")}
               </p>
             </article>
           ))}
 
-          <a
-            href="/"
-            style={{
-              display: "inline-block",
-              marginTop: "22px",
-              color: "#155eef",
-              fontWeight: "bold"
-            }}
-          >
+          <a href="/" style={{
+            display: "inline-block",
+            marginTop: "22px",
+            color: "#155eef",
+            fontWeight: "bold"
+          }}>
             Voir les offres d'emploi
           </a>
         </section>
