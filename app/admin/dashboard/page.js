@@ -73,8 +73,8 @@ export default function AdminDashboard() {
       setMessage(
         "Erreur de chargement : " +
         (appsError?.message ||
-         jobsError?.message ||
-         requestsError?.message)
+          jobsError?.message ||
+          requestsError?.message)
       );
     } else {
       setApplications(apps || []);
@@ -148,18 +148,42 @@ export default function AdminDashboard() {
   }
 
   async function updateSponsorshipStatus(requestId, newStatus) {
-    const action = newStatus === "approved" ? "approuver" : "refuser";
+    const request = sponsorshipRequests.find(
+      (item) => item.id === requestId
+    );
 
-    if (!window.confirm("Veux-tu vraiment " + action + " cette demande ?")) {
-      return;
+    if (!request) return;
+
+    if (newStatus === "approved") {
+      const confirmed = window.confirm(
+        "As-tu vérifié que le paiement de " +
+        request.amount +
+        " FCFA a réellement été reçu ?"
+      );
+
+      if (!confirmed) return;
+    } else {
+      if (!window.confirm("Veux-tu vraiment refuser cette demande ?")) {
+        return;
+      }
     }
+
+    const adminNote = window.prompt(
+      "Ajoute une note de vérification (facultatif) :",
+      ""
+    );
+
+    if (adminNote === null) return;
 
     setProcessingId(requestId);
     setMessage("Mise à jour en cours...");
 
     const { error } = await supabase
       .from("sponsorship_requests")
-      .update({ status: newStatus })
+      .update({
+        status: newStatus,
+        admin_note: adminNote.trim() || null
+      })
       .eq("id", requestId)
       .eq("status", "pending");
 
@@ -182,6 +206,11 @@ export default function AdminDashboard() {
   function getJobTitle(jobId) {
     const job = jobs.find((item) => item.id === jobId);
     return job ? job.title : "Offre introuvable";
+  }
+
+  function formatDate(value) {
+    if (!value) return "Non renseignée";
+    return new Date(value).toLocaleString("fr-FR");
   }
 
   return (
@@ -279,12 +308,12 @@ export default function AdminDashboard() {
           <h3>{job.title}</h3>
           <p>{job.city} — {job.contract_type}</p>
           <p>Statut : {job.status}</p>
-          <p>
-            Sponsorisation : {job.is_sponsored ? "Oui" : "Non"}
-          </p>
+          <p>Sponsorisation : {job.is_sponsored ? "Oui" : "Non"}</p>
 
           {job.sponsored_until && (
-            <p>Fin de sponsorisation : {new Date(job.sponsored_until).toLocaleString("fr-FR")}</p>
+            <p>
+              Fin de sponsorisation : {formatDate(job.sponsored_until)}
+            </p>
           )}
 
           <button onClick={() => editJob(job)}>Modifier</button>
@@ -324,13 +353,19 @@ export default function AdminDashboard() {
           <p>Montant : {request.amount} FCFA</p>
           <p>Durée : {request.duration_days} jours</p>
           <p>Entreprise : {request.company_id}</p>
-          <p>
-            Date : {new Date(request.created_at).toLocaleString("fr-FR")}
-          </p>
+          <p>Date : {formatDate(request.created_at)}</p>
 
           <p>
             Statut : <strong>{request.status}</strong>
           </p>
+
+          {request.reviewed_at && (
+            <>
+              <p>Date de vérification : {formatDate(request.reviewed_at)}</p>
+              <p>Administrateur : {request.reviewed_by || "Non renseigné"}</p>
+              <p>Note : {request.admin_note || "Aucune note"}</p>
+            </>
+          )}
 
           {request.status === "pending" && (
             <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
