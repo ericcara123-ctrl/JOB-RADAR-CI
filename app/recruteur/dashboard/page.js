@@ -1,5 +1,5 @@
+
 "use client";
-// Déclenchement du déploiement Vercel
 
 import { useEffect, useState } from "react";
 import { createClient } from "@supabase/supabase-js";
@@ -39,6 +39,7 @@ export default function RecruteurDashboard() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [savingCompany, setSavingCompany] = useState(false);
+  const [downloadingCV, setDownloadingCV] = useState(null);
 
   // Notifications
   const [newApplications, setNewApplications] = useState(0);
@@ -187,6 +188,40 @@ export default function RecruteurDashboard() {
       setMessage("Erreur : " + error.message);
     } finally {
       setLoading(false);
+    }
+  }
+
+  // Téléchargement sécurisé du CV
+  async function downloadCV(application) {
+    if (!application.cv_path) {
+      setMessage("Aucun CV joint à cette candidature.");
+      return;
+    }
+
+    if (downloadingCV) return;
+
+    setDownloadingCV(application.id);
+    setMessage("Préparation du CV...");
+
+    try {
+      const { data, error } = await supabase.storage
+        .from("cv-candidats")
+        .createSignedUrl(application.cv_path, 60);
+
+      if (error) throw error;
+
+      if (!data?.signedUrl) {
+        throw new Error("Lien de téléchargement indisponible.");
+      }
+
+      setMessage("CV prêt. Ouverture du fichier...");
+
+      window.location.assign(data.signedUrl);
+
+    } catch (error) {
+      setMessage("Erreur de téléchargement : " + error.message);
+    } finally {
+      setDownloadingCV(null);
     }
   }
 
@@ -665,6 +700,31 @@ export default function RecruteurDashboard() {
               <strong>Reçue le :</strong>{" "}
               {formatDate(application.created_at)}
             </p>
+
+            {/* Bouton de téléchargement du CV */}
+            {application.cv_path ? (
+              <button
+                type="button"
+                onClick={() => downloadCV(application)}
+                disabled={downloadingCV !== null}
+                style={{
+                  padding: 12,
+                  marginTop: 8,
+                  marginBottom: 12,
+                  background: "#166534",
+                  color: "white",
+                  border: "none",
+                  borderRadius: 6,
+                  cursor: "pointer"
+                }}
+              >
+                {downloadingCV === application.id
+                  ? "Préparation du CV..."
+                  : "📄 Télécharger le CV"}
+              </button>
+            ) : (
+              <p>Aucun CV joint.</p>
+            )}
 
             <p>
               <strong>Statut de la candidature :</strong>
