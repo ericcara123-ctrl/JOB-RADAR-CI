@@ -40,9 +40,7 @@ export default function Home() {
           }
         );
 
-        if (!response.ok) {
-          throw new Error(await response.text());
-        }
+        if (!response.ok) throw new Error(await response.text());
 
         setJobs(await response.json());
       } catch (err) {
@@ -57,7 +55,6 @@ export default function Home() {
 
   async function submitApplication(e) {
     e.preventDefault();
-
     if (!selectedJob) return;
 
     setSending(true);
@@ -85,9 +82,7 @@ export default function Home() {
         }
       );
 
-      if (!response.ok) {
-        throw new Error(await response.text());
-      }
+      if (!response.ok) throw new Error(await response.text());
 
       const result = await response.json();
       const token = typeof result === "string" ? result : result?.[0];
@@ -121,263 +116,419 @@ export default function Home() {
     (job.city || "").toLowerCase().includes(city.toLowerCase())
   );
 
+  const inputStyle = {
+    width: "100%",
+    boxSizing: "border-box",
+    padding: "15px",
+    borderRadius: "12px",
+    border: "1px solid #dce3ed",
+    background: "white",
+    fontSize: "15px",
+    outline: "none",
+    marginBottom: "12px",
+  };
+
+  const buttonStyle = {
+    background: "#f28b25",
+    color: "#10213a",
+    padding: "14px 22px",
+    border: "none",
+    borderRadius: "12px",
+    fontWeight: "bold",
+    fontSize: "15px",
+    cursor: "pointer",
+  };
+
   return (
     <main style={{
       fontFamily: "Arial, sans-serif",
-      color: "#172033",
-      background: "#f7f9fc",
-      minHeight: "100vh"
+      color: "#18263d",
+      background: "#f5f7fb",
+      minHeight: "100vh",
     }}>
+
       <header style={{
-        padding: "22px 6%",
         background: "#0b1f3a",
         color: "white",
-        textAlign: "center"
+        padding: "20px 6%",
       }}>
-        <h2>JOBIVOIRE</h2>
-        <p>L'emploi à portée de main.</p>
+        <div style={{
+          maxWidth: "1100px",
+          margin: "auto",
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          flexWrap: "wrap",
+          gap: "12px",
+        }}>
+          <div>
+            <h2 style={{ margin: 0, fontSize: "25px", letterSpacing: "1px" }}>
+              JOBI<span style={{ color: "#f28b25" }}>VOIRE</span>
+            </h2>
+            <p style={{ margin: "5px 0 0", color: "#cbd5e1", fontSize: "13px" }}>
+              L'emploi à portée de main.
+            </p>
+          </div>
+
+          <a href="/recruteur/connexion" style={{
+            color: "white",
+            textDecoration: "none",
+            border: "1px solid #718096",
+            borderRadius: "10px",
+            padding: "11px 14px",
+            fontSize: "13px",
+          }}>
+            Espace recruteur
+          </a>
+        </div>
       </header>
 
       <section style={{
-        background: "#eef4ff",
-        padding: "45px 6%",
-        textAlign: "center"
+        background: "linear-gradient(135deg, #0b1f3a, #173d68)",
+        color: "white",
+        padding: "55px 6% 65px",
+        textAlign: "center",
       }}>
-        <h1>Trouvez votre prochain emploi</h1>
-        <p>Les opportunités professionnelles en Côte d'Ivoire.</p>
+        <div style={{ maxWidth: "750px", margin: "auto" }}>
+          <span style={{
+            background: "#25476d",
+            color: "#ffc27b",
+            padding: "8px 14px",
+            borderRadius: "30px",
+            fontSize: "12px",
+          }}>
+            OPPORTUNITÉS EN CÔTE D'IVOIRE
+          </span>
 
-        <input
-          placeholder="Métier ou mot-clé"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          style={{
-            padding: "14px",
-            margin: "6px",
-            borderRadius: "8px",
-            border: "1px solid #ccc",
-            maxWidth: "100%"
-          }}
-        />
+          <h1 style={{
+            fontSize: "clamp(30px, 6vw, 48px)",
+            lineHeight: 1.15,
+            margin: "25px 0 15px",
+          }}>
+            Votre prochain emploi commence ici.
+          </h1>
 
-        <input
-          placeholder="Ville"
-          value={city}
-          onChange={(e) => setCity(e.target.value)}
-          style={{
-            padding: "14px",
-            margin: "6px",
-            borderRadius: "8px",
-            border: "1px solid #ccc",
-            maxWidth: "100%"
-          }}
-        />
+          <p style={{
+            color: "#d5dfeb",
+            fontSize: "16px",
+            lineHeight: 1.7,
+            marginBottom: "30px",
+          }}>
+            Découvrez des offres d'emploi adaptées à votre profil.
+            Débutant, sans diplôme ou expérimenté : votre opportunité vous attend.
+          </p>
+
+          <div style={{
+            background: "white",
+            padding: "15px",
+            borderRadius: "16px",
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))",
+            gap: "8px",
+            textAlign: "left",
+          }}>
+            <input
+              placeholder="Quel métier recherchez-vous ?"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              style={{ ...inputStyle, margin: 0 }}
+            />
+
+            <input
+              placeholder="Ville : Abidjan, Bouaké..."
+              value={city}
+              onChange={(e) => setCity(e.target.value)}
+              style={{ ...inputStyle, margin: 0 }}
+            />
+
+            <button
+              onClick={() => document.getElementById("offres")?.scrollIntoView({
+                behavior: "smooth"
+              })}
+              style={buttonStyle}
+            >
+              Rechercher un emploi
+            </button>
+          </div>
+        </div>
       </section>
 
       <section style={{
-        padding: "30px 6%",
-        maxWidth: "850px",
-        margin: "auto"
+        maxWidth: "1050px",
+        margin: "auto",
+        padding: "35px 6%",
       }}>
-        <h2>Offres d'emploi</h2>
+        <div style={{
+          display: "flex",
+          justifyContent: "space-around",
+          gap: "15px",
+          flexWrap: "wrap",
+          background: "white",
+          borderRadius: "16px",
+          padding: "22px 12px",
+          boxShadow: "0 5px 20px rgba(20,40,70,0.04)",
+          textAlign: "center",
+        }}>
+          <div>
+            <strong style={{ fontSize: "22px", color: "#f28b25" }}>100%</strong>
+            <p style={{ margin: "5px 0 0", fontSize: "13px" }}>En ligne</p>
+          </div>
+          <div>
+            <strong style={{ fontSize: "22px", color: "#f28b25" }}>CI</strong>
+            <p style={{ margin: "5px 0 0", fontSize: "13px" }}>Partout en Côte d'Ivoire</p>
+          </div>
+          <div>
+            <strong style={{ fontSize: "22px", color: "#f28b25" }}>Simple</strong>
+            <p style={{ margin: "5px 0 0", fontSize: "13px" }}>Candidature directe</p>
+          </div>
+        </div>
+      </section>
+
+      <section id="offres" style={{
+        maxWidth: "1050px",
+        margin: "auto",
+        padding: "15px 6% 55px",
+      }}>
+        <div style={{ marginBottom: "25px" }}>
+          <p style={{
+            color: "#f28b25",
+            fontWeight: "bold",
+            fontSize: "12px",
+            letterSpacing: "1px",
+          }}>
+            TROUVEZ VOTRE OPPORTUNITÉ
+          </p>
+
+          <h2 style={{ fontSize: "27px", margin: "5px 0" }}>
+            Offres d'emploi disponibles
+          </h2>
+
+          {!loading && !error && (
+            <p style={{ color: "#64748b" }}>
+              {filteredJobs.length} offre(s) trouvée(s)
+            </p>
+          )}
+        </div>
 
         {loading && <p>Chargement des offres...</p>}
 
-        {error && <p style={{ color: "red" }}>{error}</p>}
+        {error && <p style={{ color: "#c62828" }}>{error}</p>}
 
         {success && (
           <div style={{
             background: "#e8f8ee",
-            padding: "18px",
-            borderRadius: "10px",
-            marginBottom: "20px"
+            border: "1px solid #b9e7c9",
+            padding: "20px",
+            borderRadius: "14px",
+            marginBottom: "25px",
           }}>
-            <h3 style={{ color: "green" }}>{success}</h3>
+            <h3 style={{ color: "#16743a" }}>{success}</h3>
             <p>Votre code personnel de suivi :</p>
             <strong style={{ overflowWrap: "anywhere" }}>
               {trackingToken}
             </strong>
-            <p>
-              Conservez ce code. Il vous permettra de suivre
-              l'évolution de votre candidature.
-            </p>
-            <a
-              href="/suivi"
-              style={{
-                display: "inline-block",
-                background: "#155eef",
-                color: "white",
-                padding: "12px 18px",
-                borderRadius: "8px",
-                textDecoration: "none"
-              }}
-            >
+            <p>Conservez ce code pour suivre votre candidature.</p>
+            <a href="/suivi" style={{
+              display: "inline-block",
+              background: "#155eef",
+              color: "white",
+              padding: "13px 18px",
+              borderRadius: "10px",
+              textDecoration: "none",
+              fontWeight: "bold",
+            }}>
               Suivre ma candidature
             </a>
           </div>
         )}
 
-        {!loading && !error && (
-          <p>{filteredJobs.length} offre(s) trouvée(s)</p>
-        )}
-
         {!loading && !error && filteredJobs.length === 0 && (
-          <p>Aucune offre publiée pour le moment.</p>
+          <div style={{
+            background: "white",
+            borderRadius: "15px",
+            padding: "30px 20px",
+            textAlign: "center",
+          }}>
+            <h3>Aucune offre trouvée</h3>
+            <p style={{ color: "#64748b" }}>
+              Essayez une autre ville ou un autre mot-clé.
+            </p>
+          </div>
         )}
 
-        {filteredJobs.map((job) => (
-          <article key={job.id} style={{
-            padding: "20px",
-            marginBottom: "18px",
-            background: "white",
-            border: "1px solid #e1e5ed",
-            borderRadius: "12px"
-          }}>
-            <h3>{job.title}</h3>
-            <p>{job.city}</p>
-            <p>{job.contract_type || "Contrat non précisé"}</p>
-            <p>{job.description}</p>
-
-            {job.education_level && (
-              <p>Formation : {job.education_level}</p>
-            )}
-
-            {job.experience_required && (
-              <p>Expérience : {job.experience_required}</p>
-            )}
-
-            <button
-              onClick={() => {
-                setSelectedJob(job);
-                setError("");
-                setSuccess("");
-                setTrackingToken("");
-              }}
-              style={{
-                background: "#155eef",
-                color: "white",
-                padding: "13px 22px",
-                border: "none",
-                borderRadius: "8px",
+        <div style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))",
+          gap: "18px",
+        }}>
+          {filteredJobs.map((job) => (
+            <article key={job.id} style={{
+              padding: "22px",
+              background: "white",
+              border: "1px solid #e3e9f1",
+              borderRadius: "16px",
+              boxShadow: "0 5px 18px rgba(20,40,70,0.04)",
+            }}>
+              <span style={{
+                display: "inline-block",
+                background: "#fff3e5",
+                color: "#a95b0c",
+                padding: "7px 10px",
+                borderRadius: "20px",
+                fontSize: "12px",
                 fontWeight: "bold",
-                marginTop: "10px"
-              }}
-            >
-              Postuler
-            </button>
-
-            {selectedJob?.id === job.id && (
-              <form onSubmit={submitApplication} style={{
-                marginTop: "20px",
-                padding: "15px",
-                background: "#f1f5ff",
-                borderRadius: "10px"
               }}>
-                <h3>Formulaire de candidature</h3>
+                {job.contract_type || "Contrat non précisé"}
+              </span>
 
-                <input
-                  required
-                  placeholder="Nom et prénom"
-                  value={form.applicant_name}
-                  onChange={(e) => setForm({
-                    ...form,
-                    applicant_name: e.target.value
-                  })}
-                  style={fieldStyle}
-                />
+              <h3 style={{ fontSize: "20px", margin: "16px 0 10px" }}>
+                {job.title}
+              </h3>
 
-                <input
-                  required
-                  type="email"
-                  placeholder="Adresse e-mail"
-                  value={form.applicant_email}
-                  onChange={(e) => setForm({
-                    ...form,
-                    applicant_email: e.target.value
-                  })}
-                  style={fieldStyle}
-                />
+              <p style={{ color: "#52647c", margin: "7px 0" }}>
+                📍 {job.city || "Ville non précisée"}
+              </p>
 
-                <input
-                  required
-                  type="tel"
-                  placeholder="Numéro WhatsApp"
-                  value={form.phone}
-                  onChange={(e) => setForm({
-                    ...form,
-                    phone: e.target.value
-                  })}
-                  style={fieldStyle}
-                />
+              <p style={{
+                color: "#52647c",
+                lineHeight: 1.6,
+                whiteSpace: "pre-wrap",
+              }}>
+                {job.description}
+              </p>
 
-                <textarea
-                  required
-                  placeholder="Présentez-vous et expliquez votre motivation"
-                  value={form.message}
-                  onChange={(e) => setForm({
-                    ...form,
-                    message: e.target.value
-                  })}
-                  style={{
-                    ...fieldStyle,
-                    minHeight: "110px"
-                  }}
-                />
+              {job.education_level && (
+                <p style={{ fontSize: "13px" }}>
+                  Formation : {job.education_level}
+                </p>
+              )}
 
-                <button
-                  type="submit"
-                  disabled={sending}
-                  style={{
-                    background: "#0b1f3a",
-                    color: "white",
-                    padding: "13px 22px",
-                    border: "none",
-                    borderRadius: "8px",
-                    width: "100%",
-                    fontWeight: "bold"
-                  }}
-                >
-                  {sending
-                    ? "Envoi en cours..."
-                    : "Envoyer ma candidature"}
-                </button>
+              {job.experience_required && (
+                <p style={{ fontSize: "13px" }}>
+                  Expérience : {job.experience_required}
+                </p>
+              )}
 
-                <button
-                  type="button"
-                  onClick={() => setSelectedJob(null)}
-                  style={{
-                    padding: "10px",
-                    marginTop: "8px",
-                    border: "none",
-                    background: "transparent"
-                  }}
-                >
-                  Annuler
-                </button>
-              </form>
-            )}
-          </article>
-        ))}
+              <button
+                onClick={() => {
+                  setSelectedJob(job);
+                  setError("");
+                  setSuccess("");
+                  setTrackingToken("");
+                }}
+                style={{
+                  ...buttonStyle,
+                  width: "100%",
+                  marginTop: "15px",
+                }}
+              >
+                Postuler à cette offre
+              </button>
+
+              {selectedJob?.id === job.id && (
+                <form onSubmit={submitApplication} style={{
+                  marginTop: "20px",
+                  padding: "15px",
+                  background: "#f3f6fc",
+                  borderRadius: "12px",
+                }}>
+                  <h3>Votre candidature</h3>
+
+                  <input
+                    required
+                    placeholder="Nom et prénom"
+                    value={form.applicant_name}
+                    onChange={(e) => setForm({
+                      ...form,
+                      applicant_name: e.target.value,
+                    })}
+                    style={inputStyle}
+                  />
+
+                  <input
+                    required
+                    type="email"
+                    placeholder="Adresse e-mail"
+                    value={form.applicant_email}
+                    onChange={(e) => setForm({
+                      ...form,
+                      applicant_email: e.target.value,
+                    })}
+                    style={inputStyle}
+                  />
+
+                  <input
+                    required
+                    type="tel"
+                    placeholder="Numéro WhatsApp"
+                    value={form.phone}
+                    onChange={(e) => setForm({
+                      ...form,
+                      phone: e.target.value,
+                    })}
+                    style={inputStyle}
+                  />
+
+                  <textarea
+                    required
+                    placeholder="Présentez-vous et expliquez votre motivation"
+                    value={form.message}
+                    onChange={(e) => setForm({
+                      ...form,
+                      message: e.target.value,
+                    })}
+                    style={{ ...inputStyle, minHeight: "110px" }}
+                  />
+
+                  <button
+                    type="submit"
+                    disabled={sending}
+                    style={{
+                      ...buttonStyle,
+                      width: "100%",
+                      opacity: sending ? 0.6 : 1,
+                    }}
+                  >
+                    {sending ? "Envoi en cours..." : "Envoyer ma candidature"}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setSelectedJob(null)}
+                    style={{
+                      width: "100%",
+                      padding: "12px",
+                      marginTop: "8px",
+                      border: "none",
+                      background: "transparent",
+                      color: "#52647c",
+                    }}
+                  >
+                    Annuler
+                  </button>
+                </form>
+              )}
+            </article>
+          ))}
+        </div>
       </section>
 
       <footer style={{
         background: "#0b1f3a",
         color: "white",
-        padding: "25px",
-        textAlign: "center"
+        textAlign: "center",
+        padding: "30px 15px",
       }}>
-        © 2026 JOBIVOIRE - L'emploi à portée de main.
+        <h2 style={{ margin: "0 0 8px" }}>
+          JOBI<span style={{ color: "#f28b25" }}>VOIRE</span>
+        </h2>
+        <p style={{ color: "#cbd5e1", fontSize: "13px" }}>
+          L'emploi à portée de main.
+        </p>
+        <p style={{ color: "#94a3b8", fontSize: "12px" }}>
+          © 2026 JOBIVOIRE - Tous droits réservés.
+        </p>
       </footer>
     </main>
   );
 }
-
-const fieldStyle = {
-  display: "block",
-  width: "100%",
-  boxSizing: "border-box",
-  padding: "13px",
-  marginBottom: "12px",
-  border: "1px solid #ccd3df",
-  borderRadius: "8px",
-  fontSize: "15px"
-};
