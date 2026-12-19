@@ -3,28 +3,36 @@
 
 import { useState } from "react";
 import { createClient } from "@supabase/supabase-js";
-import { useRouter } from "next/navigation";
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL,
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
 );
 
-export default function ConnexionRecruteur() {
-  const router = useRouter();
+export default function InscriptionRecruteur() {
+  const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [city, setCity] = useState("");
+  const [phone, setPhone] = useState("");
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
 
-  async function login(e) {
+  async function register(e) {
     e.preventDefault();
     setLoading(true);
     setMessage("");
 
-    const { data, error } = await supabase.auth.signInWithPassword({
+    const { error } = await supabase.auth.signUp({
       email,
-      password
+      password,
+      options: {
+        data: {
+          company_name: name,
+          city,
+          phone
+        }
+      }
     });
 
     if (error) {
@@ -33,42 +41,10 @@ export default function ConnexionRecruteur() {
       return;
     }
 
-    const user = data.user;
-
-    const { data: company, error: searchError } = await supabase
-      .from("companies")
-      .select("id")
-      .eq("user_id", user.id)
-      .maybeSingle();
-
-    if (searchError) {
-      setMessage("Erreur de vérification : " + searchError.message);
-      setLoading(false);
-      return;
-    }
-
-    if (!company) {
-      const metadata = user.user_metadata || {};
-
-      const { error: insertError } = await supabase
-        .from("companies")
-        .insert([{
-          user_id: user.id,
-          name: metadata.company_name || user.email.split("@")[0],
-          email: user.email,
-          city: metadata.city || "Abidjan",
-          phone: metadata.phone || null,
-          description: metadata.description || "Profil entreprise"
-        }]);
-
-      if (insertError) {
-        setMessage("Erreur de création du profil : " + insertError.message);
-        setLoading(false);
-        return;
-      }
-    }
-
-    router.push("/recruteur/dashboard");
+    setMessage(
+      "Compte créé ! Vérifie ton e-mail pour confirmer ton inscription, puis connecte-toi."
+    );
+    setLoading(false);
   }
 
   return (
@@ -79,57 +55,80 @@ export default function ConnexionRecruteur() {
       fontFamily: "Arial"
     }}>
       <h1>JOBIVOIRE</h1>
-      <h2>Connexion recruteur</h2>
-      <p>Connecte-toi pour gérer tes offres d'emploi.</p>
+      <h2>Créer un compte entreprise</h2>
+      <p>Inscris ton entreprise pour publier des offres d'emploi.</p>
 
-      <form onSubmit={login}>
+      <form onSubmit={register}>
+        <label>Nom de l'entreprise</label>
+        <input
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          required
+          style={style}
+        />
+
         <label>Adresse e-mail</label>
         <input
           type="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           required
-          style={{
-            display: "block",
-            width: "100%",
-            padding: 12,
-            margin: "8px 0 16px",
-            boxSizing: "border-box"
-          }}
+          style={style}
         />
 
-        <label>Mot de passe</label>
+        <label>Mot de passe (6 caractères minimum)</label>
         <input
           type="password"
+          minLength={6}
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           required
-          style={{
-            display: "block",
-            width: "100%",
-            padding: 12,
-            margin: "8px 0 16px",
-            boxSizing: "border-box"
-          }}
+          style={style}
+        />
+
+        <label>Ville</label>
+        <input
+          value={city}
+          onChange={(e) => setCity(e.target.value)}
+          required
+          style={style}
+        />
+
+        <label>Téléphone</label>
+        <input
+          type="tel"
+          value={phone}
+          onChange={(e) => setPhone(e.target.value)}
+          style={style}
         />
 
         <button
           type="submit"
           disabled={loading}
-          style={{ padding: 14, width: "100%" }}
+          style={{
+            padding: 14,
+            width: "100%",
+            marginTop: 15
+          }}
         >
-          {loading ? "Connexion..." : "Se connecter"}
+          {loading ? "Création en cours..." : "Créer mon compte"}
         </button>
       </form>
 
       <p>{message}</p>
 
       <p>
-        Pas encore de compte ?{" "}
-        <a href="/recruteur/inscription">
-          Créer un compte entreprise
-        </a>
+        Déjà inscrit ?{" "}
+        <a href="/recruteur/connexion">Se connecter</a>
       </p>
     </main>
   );
 }
+
+const style = {
+  display: "block",
+  width: "100%",
+  padding: 12,
+  margin: "8px 0 16px",
+  boxSizing: "border-box"
+};
