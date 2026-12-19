@@ -81,7 +81,6 @@ export default function Home() {
         }
       }
 
-      // 1. Enregistrer la candidature
       const response = await fetch(
         `${url}/rest/v1/rpc/submit_application`,
         {
@@ -112,7 +111,6 @@ export default function Home() {
 
       createdToken = token;
 
-      // 2. Envoyer le CV dans le stockage privé
       if (cvFile) {
         const cvPath = `candidatures/${token}/cv.pdf`;
 
@@ -137,7 +135,6 @@ export default function Home() {
           );
         }
 
-        // 3. Associer le CV à la candidature
         const attachResponse = await fetch(
           `${url}/rest/v1/rpc/attach_application_cv`,
           {
@@ -272,6 +269,7 @@ export default function Home() {
             <a href="/" style={linkStyle}>Accueil</a>
             <a href="/a-propos" style={linkStyle}>À propos</a>
             <a href="/contact" style={linkStyle}>Contact</a>
+            <a href="/tarifs" style={linkStyle}>Tarifs</a>
 
             <a href="/recruteur/connexion" style={{
               color: "white",
@@ -715,6 +713,7 @@ export default function Home() {
           <a href="/" style={linkStyle}>Accueil</a>
           <a href="/a-propos" style={linkStyle}>À propos</a>
           <a href="/contact" style={linkStyle}>Contact</a>
+          <a href="/tarifs" style={linkStyle}>Tarifs</a>
           <a href="/confidentialite" style={linkStyle}>Confidentialité</a>
         </nav>
 
