@@ -10,12 +10,15 @@ export default function Home() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [selectedJob, setSelectedJob] = useState(null);
+
   const [form, setForm] = useState({
     applicant_name: "",
     applicant_email: "",
     phone: "",
     message: "",
   });
+
+  const [cvFile, setCvFile] = useState(null);
   const [sending, setSending] = useState(false);
   const [success, setSuccess] = useState("");
   const [trackingToken, setTrackingToken] = useState("");
@@ -62,7 +65,23 @@ export default function Home() {
     setSuccess("");
     setTrackingToken("");
 
+    let createdToken = "";
+
     try {
+      if (cvFile) {
+        if (
+          cvFile.type !== "application/pdf" ||
+          !cvFile.name.toLowerCase().endsWith(".pdf")
+        ) {
+          throw new Error("Le CV doit être au format PDF.");
+        }
+
+        if (cvFile.size > 5 * 1024 * 1024) {
+          throw new Error("Le CV ne doit pas dépasser 5 Mo.");
+        }
+      }
+
+      // 1. Enregistrer la candidature
       const response = await fetch(
         `${url}/rest/v1/rpc/submit_application`,
         {
@@ -91,8 +110,65 @@ export default function Home() {
         throw new Error("Le code de suivi n'a pas été reçu.");
       }
 
+      createdToken = token;
+
+      // 2. Envoyer le CV dans le stockage privé
+      if (cvFile) {
+        const cvPath = `candidatures/${token}/cv.pdf`;
+
+        const uploadResponse = await fetch(
+          `${url}/storage/v1/object/cv-candidats/${cvPath}`,
+          {
+            method: "POST",
+            headers: {
+              apikey: key,
+              Authorization: `Bearer ${key}`,
+              "Content-Type": "application/pdf",
+              "x-upsert": "false",
+            },
+            body: cvFile,
+          }
+        );
+
+        if (!uploadResponse.ok) {
+          throw new Error(
+            "La candidature est enregistrée, mais le CV n'a pas pu être envoyé. " +
+            await uploadResponse.text()
+          );
+        }
+
+        // 3. Associer le CV à la candidature
+        const attachResponse = await fetch(
+          `${url}/rest/v1/rpc/attach_application_cv`,
+          {
+            method: "POST",
+            headers: {
+              apikey: key,
+              Authorization: `Bearer ${key}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              p_tracking_token: token,
+              p_cv_path: cvPath,
+            }),
+          }
+        );
+
+        if (!attachResponse.ok) {
+          throw new Error(
+            "La candidature est enregistrée, mais le CV n'a pas pu être associé. " +
+            await attachResponse.text()
+          );
+        }
+      }
+
       setTrackingToken(token);
-      setSuccess("Votre candidature a été envoyée avec succès !");
+
+      setSuccess(
+        cvFile
+          ? "Votre candidature et votre CV ont été envoyés avec succès !"
+          : "Votre candidature a été envoyée avec succès !"
+      );
 
       setForm({
         applicant_name: "",
@@ -101,9 +177,19 @@ export default function Home() {
         message: "",
       });
 
+      setCvFile(null);
       setSelectedJob(null);
+
     } catch (err) {
-      setError("Impossible d'envoyer la candidature : " + err.message);
+      if (createdToken) {
+        setTrackingToken(createdToken);
+        setSuccess(
+          "Votre candidature est enregistrée, mais une erreur est survenue pendant l'ajout du CV."
+        );
+        setError(err.message);
+      } else {
+        setError("Impossible d'envoyer la candidature : " + err.message);
+      }
     } finally {
       setSending(false);
     }
@@ -330,7 +416,7 @@ export default function Home() {
 
         {loading && <p>Chargement des offres...</p>}
 
-        {error && <p style={{ color: "#c62828" }}>{error}</p>}
+        {error && <p style={{ color: "#c62828", overflowWrap: "anywhere" }}>{error}</p>}
 
         {success && (
           <div style={{
@@ -433,6 +519,7 @@ export default function Home() {
                   setError("");
                   setSuccess("");
                   setTrackingToken("");
+                  setCvFile(null);
                 }}
                 style={{
                   ...buttonStyle,
@@ -498,6 +585,74 @@ export default function Home() {
                     style={{ ...inputStyle, minHeight: "110px" }}
                   />
 
+                  <div style={{
+                    background: "white",
+                    border: "1px solid #dce3ed",
+                    padding: "14px",
+                    borderRadius: "12px",
+                    marginBottom: "15px",
+                  }}>
+                    <label style={{
+                      display: "block",
+                      fontWeight: "bold",
+                      marginBottom: "8px",
+                    }}>
+                      Ajouter votre CV (facultatif)
+                    </label>
+
+                    <input
+                      type="file"
+                      accept=".pdf,application/pdf"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+
+                        if (!file) {
+                          setCvFile(null);
+                          return;
+                        }
+
+                        if (
+                          file.type !== "application/pdf" ||
+                          !file.name.toLowerCase().endsWith(".pdf")
+                        ) {
+                          setCvFile(null);
+                          setError("Choisissez un fichier PDF.");
+                          e.target.value = "";
+                          return;
+                        }
+
+                        if (file.size > 5 * 1024 * 1024) {
+                          setCvFile(null);
+                          setError("Votre CV ne doit pas dépasser 5 Mo.");
+                          e.target.value = "";
+                          return;
+                        }
+
+                        setError("");
+                        setCvFile(file);
+                      }}
+                      style={{ width: "100%", fontSize: "14px" }}
+                    />
+
+                    <p style={{
+                      color: "#64748b",
+                      fontSize: "12px",
+                      marginBottom: 0,
+                    }}>
+                      Format PDF uniquement. Taille maximale : 5 Mo.
+                    </p>
+
+                    {cvFile && (
+                      <p style={{
+                        color: "#16743a",
+                        fontSize: "13px",
+                        overflowWrap: "anywhere",
+                      }}>
+                        CV sélectionné : {cvFile.name}
+                      </p>
+                    )}
+                  </div>
+
                   <button
                     type="submit"
                     disabled={sending}
@@ -512,7 +667,12 @@ export default function Home() {
 
                   <button
                     type="button"
-                    onClick={() => setSelectedJob(null)}
+                    disabled={sending}
+                    onClick={() => {
+                      setSelectedJob(null);
+                      setCvFile(null);
+                      setError("");
+                    }}
                     style={{
                       width: "100%",
                       padding: "12px",
