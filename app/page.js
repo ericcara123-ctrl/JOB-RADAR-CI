@@ -139,6 +139,13 @@ export default function Home() {
     cursor: "pointer",
   };
 
+  const linkStyle = {
+    color: "white",
+    textDecoration: "none",
+    fontSize: "14px",
+    padding: "8px 4px",
+  };
+
   return (
     <main style={{
       fontFamily: "Arial, sans-serif",
@@ -159,7 +166,7 @@ export default function Home() {
           justifyContent: "space-between",
           alignItems: "center",
           flexWrap: "wrap",
-          gap: "12px",
+          gap: "15px",
         }}>
           <div>
             <h2 style={{ margin: 0, fontSize: "25px", letterSpacing: "1px" }}>
@@ -170,16 +177,27 @@ export default function Home() {
             </p>
           </div>
 
-          <a href="/recruteur/connexion" style={{
-            color: "white",
-            textDecoration: "none",
-            border: "1px solid #718096",
-            borderRadius: "10px",
-            padding: "11px 14px",
-            fontSize: "13px",
+          <nav style={{
+            display: "flex",
+            alignItems: "center",
+            flexWrap: "wrap",
+            gap: "12px",
           }}>
-            Espace recruteur
-          </a>
+            <a href="/" style={linkStyle}>Accueil</a>
+            <a href="/a-propos" style={linkStyle}>À propos</a>
+            <a href="/contact" style={linkStyle}>Contact</a>
+
+            <a href="/recruteur/connexion" style={{
+              color: "white",
+              textDecoration: "none",
+              border: "1px solid #718096",
+              borderRadius: "10px",
+              padding: "11px 14px",
+              fontSize: "13px",
+            }}>
+              Espace recruteur
+            </a>
+          </nav>
         </div>
       </header>
 
@@ -522,9 +540,23 @@ export default function Home() {
         <h2 style={{ margin: "0 0 8px" }}>
           JOBI<span style={{ color: "#f28b25" }}>VOIRE</span>
         </h2>
+
         <p style={{ color: "#cbd5e1", fontSize: "13px" }}>
           L'emploi à portée de main.
         </p>
+
+        <nav style={{
+          display: "flex",
+          justifyContent: "center",
+          flexWrap: "wrap",
+          gap: "20px",
+          margin: "18px 0",
+        }}>
+          <a href="/" style={linkStyle}>Accueil</a>
+          <a href="/a-propos" style={linkStyle}>À propos</a>
+          <a href="/contact" style={linkStyle}>Contact</a>
+        </nav>
+
         <p style={{ color: "#94a3b8", fontSize: "12px" }}>
           © 2026 JOBIVOIRE - Tous droits réservés.
         </p>
