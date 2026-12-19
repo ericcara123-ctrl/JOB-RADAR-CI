@@ -9,6 +9,8 @@ const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
 );
 
+const ADMIN_UID = "8032ff74-bfb1-4287-af2e-0f4c280bf64f";
+
 const emptyForm = {
   title: "",
   description: "",
@@ -21,37 +23,63 @@ const emptyForm = {
 export default function AdminDashboard() {
   const [applications, setApplications] = useState([]);
   const [jobs, setJobs] = useState([]);
+  const [sponsorshipRequests, setSponsorshipRequests] = useState([]);
   const [form, setForm] = useState(emptyForm);
   const [editingId, setEditingId] = useState(null);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
+  const [processingId, setProcessingId] = useState(null);
 
   async function loadData() {
     setLoading(true);
 
-    const { data: userData } = await supabase.auth.getUser();
+    const { data: userData, error: userError } =
+      await supabase.auth.getUser();
 
-    if (!userData.user) {
+    if (userError || !userData.user) {
       setMessage("Connecte-toi pour accéder au tableau de bord.");
       setLoading(false);
       return;
     }
 
-    const { data: apps, error: appsError } = await supabase
-      .from("applications")
-      .select("*")
-      .order("created_at", { ascending: false });
+    if (userData.user.id !== ADMIN_UID) {
+      setMessage("Accès refusé : compte administrateur non autorisé.");
+      setLoading(false);
+      return;
+    }
 
-    const { data: offers, error: jobsError } = await supabase
-      .from("jobs")
-      .select("*")
-      .order("created_at", { ascending: false });
+    const [
+      { data: apps, error: appsError },
+      { data: offers, error: jobsError },
+      { data: requests, error: requestsError }
+    ] = await Promise.all([
+      supabase
+        .from("applications")
+        .select("*")
+        .order("created_at", { ascending: false }),
 
-    if (appsError || jobsError) {
-      setMessage("Erreur de chargement des données.");
+      supabase
+        .from("jobs")
+        .select("*")
+        .order("created_at", { ascending: false }),
+
+      supabase
+        .from("sponsorship_requests")
+        .select("*")
+        .order("created_at", { ascending: false })
+    ]);
+
+    if (appsError || jobsError || requestsError) {
+      setMessage(
+        "Erreur de chargement : " +
+        (appsError?.message ||
+         jobsError?.message ||
+         requestsError?.message)
+      );
     } else {
       setApplications(apps || []);
       setJobs(offers || []);
+      setSponsorshipRequests(requests || []);
       setMessage("");
     }
 
@@ -119,10 +147,58 @@ export default function AdminDashboard() {
     await loadData();
   }
 
+  async function updateSponsorshipStatus(requestId, newStatus) {
+    const action = newStatus === "approved" ? "approuver" : "refuser";
+
+    if (!window.confirm("Veux-tu vraiment " + action + " cette demande ?")) {
+      return;
+    }
+
+    setProcessingId(requestId);
+    setMessage("Mise à jour en cours...");
+
+    const { error } = await supabase
+      .from("sponsorship_requests")
+      .update({ status: newStatus })
+      .eq("id", requestId)
+      .eq("status", "pending");
+
+    if (error) {
+      setMessage("Erreur : " + error.message);
+      setProcessingId(null);
+      return;
+    }
+
+    setMessage(
+      newStatus === "approved"
+        ? "Paiement approuvé. L'offre est sponsorisée pendant 7 jours."
+        : "Demande refusée."
+    );
+
+    setProcessingId(null);
+    await loadData();
+  }
+
+  function getJobTitle(jobId) {
+    const job = jobs.find((item) => item.id === jobId);
+    return job ? job.title : "Offre introuvable";
+  }
+
   return (
-    <main style={{ padding: 20, fontFamily: "Arial", maxWidth: 850, margin: "auto" }}>
+    <main style={{
+      padding: 20,
+      fontFamily: "Arial",
+      maxWidth: 850,
+      margin: "auto"
+    }}>
       <h1>JOBIVOIRE</h1>
       <h2>Tableau de bord administrateur</h2>
+
+      <p>{message}</p>
+
+      {loading && <p>Chargement...</p>}
+
+      <hr />
 
       <h2>Publier une offre d'emploi</h2>
 
@@ -141,7 +217,13 @@ export default function AdminDashboard() {
               value={form[name]}
               onChange={changeField}
               required
-              style={{ display: "block", width: "100%", padding: 12, marginTop: 5 }}
+              style={{
+                display: "block",
+                width: "100%",
+                padding: 12,
+                marginTop: 5,
+                boxSizing: "border-box"
+              }}
             />
           </div>
         ))}
@@ -153,7 +235,13 @@ export default function AdminDashboard() {
           onChange={changeField}
           required
           rows={5}
-          style={{ display: "block", width: "100%", padding: 12, marginTop: 5 }}
+          style={{
+            display: "block",
+            width: "100%",
+            padding: 12,
+            marginTop: 5,
+            boxSizing: "border-box"
+          }}
         />
 
         <button type="submit" style={{ marginTop: 15, padding: 14 }}>
@@ -175,21 +263,110 @@ export default function AdminDashboard() {
         )}
       </form>
 
-      <p>{message}</p>
-
       <hr />
 
       <h2>Offres d'emploi ({jobs.length})</h2>
 
       {jobs.map((job) => (
-        <article key={job.id} style={{ border: "1px solid #ddd", padding: 15, marginBottom: 12 }}>
+        <article
+          key={job.id}
+          style={{
+            border: "1px solid #ddd",
+            padding: 15,
+            marginBottom: 12
+          }}
+        >
           <h3>{job.title}</h3>
           <p>{job.city} — {job.contract_type}</p>
           <p>Statut : {job.status}</p>
+          <p>
+            Sponsorisation : {job.is_sponsored ? "Oui" : "Non"}
+          </p>
+
+          {job.sponsored_until && (
+            <p>Fin de sponsorisation : {new Date(job.sponsored_until).toLocaleString("fr-FR")}</p>
+          )}
+
           <button onClick={() => editJob(job)}>Modifier</button>
-          <button onClick={() => deleteJob(job.id)} style={{ marginLeft: 10 }}>
+          <button
+            onClick={() => deleteJob(job.id)}
+            style={{ marginLeft: 10 }}
+          >
             Supprimer
           </button>
+        </article>
+      ))}
+
+      <hr />
+
+      <h2>Gestion des paiements et sponsorisations</h2>
+
+      <p>Demandes reçues : {sponsorshipRequests.length}</p>
+
+      {sponsorshipRequests.length === 0 && (
+        <p>Aucune demande de sponsorisation pour le moment.</p>
+      )}
+
+      {sponsorshipRequests.map((request) => (
+        <article
+          key={request.id}
+          style={{
+            border: "1px solid #ccc",
+            borderRadius: 8,
+            padding: 15,
+            marginBottom: 15
+          }}
+        >
+          <h3>{getJobTitle(request.job_id)}</h3>
+
+          <p>Moyen de paiement : {request.payment_method}</p>
+          <p>Référence : {request.transaction_reference}</p>
+          <p>Montant : {request.amount} FCFA</p>
+          <p>Durée : {request.duration_days} jours</p>
+          <p>Entreprise : {request.company_id}</p>
+          <p>
+            Date : {new Date(request.created_at).toLocaleString("fr-FR")}
+          </p>
+
+          <p>
+            Statut : <strong>{request.status}</strong>
+          </p>
+
+          {request.status === "pending" && (
+            <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+              <button
+                disabled={processingId === request.id}
+                onClick={() =>
+                  updateSponsorshipStatus(request.id, "approved")
+                }
+                style={{
+                  padding: 12,
+                  background: "#16803c",
+                  color: "white",
+                  border: "none",
+                  borderRadius: 6
+                }}
+              >
+                Approuver
+              </button>
+
+              <button
+                disabled={processingId === request.id}
+                onClick={() =>
+                  updateSponsorshipStatus(request.id, "rejected")
+                }
+                style={{
+                  padding: 12,
+                  background: "#c62828",
+                  color: "white",
+                  border: "none",
+                  borderRadius: 6
+                }}
+              >
+                Refuser
+              </button>
+            </div>
+          )}
         </article>
       ))}
 
@@ -198,10 +375,15 @@ export default function AdminDashboard() {
       <h2>Gestion des candidatures</h2>
       <p>Nombre de candidatures : {applications.length}</p>
 
-      {loading && <p>Chargement...</p>}
-
       {applications.map((app) => (
-        <article key={app.id} style={{ border: "1px solid #ddd", padding: 15, marginBottom: 12 }}>
+        <article
+          key={app.id}
+          style={{
+            border: "1px solid #ddd",
+            padding: 15,
+            marginBottom: 12
+          }}
+        >
           <h3>{app.applicant_name}</h3>
           <p>Email : {app.applicant_email}</p>
           <p>Téléphone : {app.phone}</p>
