@@ -555,6 +555,7 @@ export default function Home() {
           <a href="/" style={linkStyle}>Accueil</a>
           <a href="/a-propos" style={linkStyle}>À propos</a>
           <a href="/contact" style={linkStyle}>Contact</a>
+          <a href="/confidentialite" style={linkStyle}>Confidentialité</a>
         </nav>
 
         <p style={{ color: "#94a3b8", fontSize: "12px" }}>
