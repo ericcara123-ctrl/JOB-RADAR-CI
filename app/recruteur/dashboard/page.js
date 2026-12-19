@@ -45,6 +45,14 @@ export default function RecruteurDashboard() {
   const [newApplications, setNewApplications] = useState(0);
   const [notificationMessage, setNotificationMessage] = useState("");
 
+  // Sponsorisation
+  const [sponsorshipRequests, setSponsorshipRequests] = useState([]);
+  const [selectedSponsorshipJob, setSelectedSponsorshipJob] = useState(null);
+  const [paymentMethod, setPaymentMethod] = useState("Wave");
+  const [transactionReference, setTransactionReference] = useState("");
+  const [sendingSponsorship, setSendingSponsorship] = useState(false);
+  const [whatsappLink, setWhatsappLink] = useState("");
+
   useEffect(() => {
     loadData();
   }, []);
@@ -164,6 +172,18 @@ export default function RecruteurDashboard() {
       const currentJobs = jobsData || [];
       setJobs(currentJobs);
 
+      // Charger les demandes de sponsorisation
+      const { data: sponsorshipData, error: sponsorshipError } =
+        await supabase
+          .from("sponsorship_requests")
+          .select("*")
+          .eq("company_id", currentCompany.id)
+          .order("created_at", { ascending: false });
+
+      if (sponsorshipError) throw sponsorshipError;
+
+      setSponsorshipRequests(sponsorshipData || []);
+
       if (currentJobs.length === 0) {
         setApplications([]);
         setMessage("");
@@ -188,6 +208,68 @@ export default function RecruteurDashboard() {
       setMessage("Erreur : " + error.message);
     } finally {
       setLoading(false);
+    }
+  }
+
+  // Envoyer une demande de sponsorisation
+  async function submitSponsorship(job) {
+    if (!company || sendingSponsorship) return;
+
+    if (!transactionReference.trim()) {
+      setMessage("Veuillez renseigner la référence de votre transaction.");
+      return;
+    }
+
+    setSendingSponsorship(true);
+    setMessage("Envoi de la demande de sponsorisation...");
+
+    try {
+      const { data, error } = await supabase
+        .from("sponsorship_requests")
+        .insert([{
+          job_id: job.id,
+          company_id: company.id,
+          payment_method: paymentMethod,
+          transaction_reference: transactionReference.trim(),
+          amount: 2000,
+          duration_days: 7,
+          status: "pending"
+        }])
+        .select()
+        .single();
+
+      if (error) throw error;
+
+      setSponsorshipRequests((previous) => [
+        data,
+        ...previous
+      ]);
+
+      const whatsappMessage =
+        "Bonjour, je viens d'effectuer un paiement pour sponsoriser mon offre sur JOBIVOIRE." +
+        "\nEntreprise : " + company.name +
+        "\nOffre : " + job.title +
+        "\nMoyen de paiement : " + paymentMethod +
+        "\nRéférence de transaction : " + transactionReference.trim() +
+        "\nMontant : 2 000 FCFA" +
+        "\nDurée : 7 jours." +
+        "\nMerci de vérifier mon paiement.";
+
+      setWhatsappLink(
+        "https://wa.me/2250170514727?text=" +
+        encodeURIComponent(whatsappMessage)
+      );
+
+      setSelectedSponsorshipJob(null);
+      setTransactionReference("");
+      setMessage(
+        "Demande envoyée ! Transmettez maintenant votre preuve de paiement sur WhatsApp."
+      );
+
+    } catch (error) {
+      setMessage("Erreur de sponsorisation : " + error.message);
+    } finally {
+      setSendingSponsorship(false);
     }
   }
 
@@ -419,6 +501,12 @@ export default function RecruteurDashboard() {
     });
   }
 
+  function sponsorshipStatus(status) {
+    if (status === "approved") return "Approuvée";
+    if (status === "rejected") return "Refusée";
+    return "En attente de vérification";
+  }
+
   if (loading) {
     return <main style={{ padding: 20 }}>Chargement...</main>;
   }
@@ -442,7 +530,7 @@ export default function RecruteurDashboard() {
       <h1>JOBIVOIRE</h1>
       <h2>Espace recruteur</h2>
 
-      {/* Cloche de notifications */}
+      {/* Notifications */}
       <button
         onClick={openNotifications}
         style={{
@@ -553,6 +641,37 @@ export default function RecruteurDashboard() {
 
       <p>{message}</p>
 
+      {whatsappLink && (
+        <div style={{
+          padding: 15,
+          background: "#ecfdf5",
+          border: "1px solid #86efac",
+          borderRadius: 8,
+          marginTop: 12,
+          marginBottom: 15
+        }}>
+          <strong>Dernière étape : transmettre votre preuve de paiement.</strong>
+          <p>
+            Envoyez votre preuve sur WhatsApp pour permettre la vérification.
+          </p>
+          <a
+            href={whatsappLink}
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{
+              display: "inline-block",
+              padding: 12,
+              background: "#15803d",
+              color: "white",
+              borderRadius: 6,
+              textDecoration: "none"
+            }}
+          >
+            Envoyer la preuve sur WhatsApp
+          </a>
+        </div>
+      )}
+
       <hr />
 
       <h2>Publier une offre</h2>
@@ -622,32 +741,158 @@ export default function RecruteurDashboard() {
         <p>Aucune offre pour le moment.</p>
       )}
 
-      {jobs.map((job) => (
-        <article
-          key={job.id}
-          style={{
-            border: "1px solid #ddd",
-            padding: 15,
-            marginBottom: 12,
-            borderRadius: 8
-          }}
-        >
-          <h3>{job.title}</h3>
-          <p>{job.city} — {job.contract_type}</p>
-          <p>Statut : {job.status}</p>
+      {jobs.map((job) => {
+        const jobRequests = sponsorshipRequests.filter(
+          (request) => request.job_id === job.id
+        );
 
-          <button onClick={() => editJob(job)}>
-            Modifier
-          </button>
+        const activeSponsorship =
+          job.is_sponsored &&
+          job.sponsored_until &&
+          new Date(job.sponsored_until) > new Date();
 
-          <button
-            onClick={() => deleteJob(job.id)}
-            style={{ marginLeft: 10 }}
+        return (
+          <article
+            key={job.id}
+            style={{
+              border: "1px solid #ddd",
+              padding: 15,
+              marginBottom: 12,
+              borderRadius: 8
+            }}
           >
-            Supprimer
-          </button>
-        </article>
-      ))}
+            <h3>{job.title}</h3>
+            <p>{job.city} — {job.contract_type}</p>
+            <p>Statut : {job.status}</p>
+
+            {activeSponsorship && (
+              <p style={{ color: "#15803d", fontWeight: "bold" }}>
+                ⭐ Offre sponsorisée jusqu'au {formatDate(job.sponsored_until)}
+              </p>
+            )}
+
+            <button onClick={() => editJob(job)}>
+              Modifier
+            </button>
+
+            <button
+              onClick={() => deleteJob(job.id)}
+              style={{ marginLeft: 10 }}
+            >
+              Supprimer
+            </button>
+
+            <hr />
+
+            <h4>Mettre cette offre en avant</h4>
+            <p>
+              Sponsorisation : <strong>2 000 FCFA pour 7 jours</strong>
+            </p>
+
+            {!activeSponsorship && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedSponsorshipJob(
+                    selectedSponsorshipJob === job.id ? null : job.id
+                  );
+                  setWhatsappLink("");
+                  setMessage("");
+                }}
+                style={{
+                  padding: 12,
+                  background: "#1d4ed8",
+                  color: "white",
+                  border: "none",
+                  borderRadius: 6
+                }}
+              >
+                {selectedSponsorshipJob === job.id
+                  ? "Fermer"
+                  : "Demander une sponsorisation"}
+              </button>
+            )}
+
+            {selectedSponsorshipJob === job.id && (
+              <div style={{
+                marginTop: 15,
+                padding: 12,
+                background: "#f8fafc",
+                border: "1px solid #cbd5e1",
+                borderRadius: 8
+              }}>
+                <h4>Paiement de la sponsorisation</h4>
+
+                <p><strong>Montant : 2 000 FCFA</strong></p>
+                <p><strong>Durée : 7 jours</strong></p>
+
+                <p>Choisissez votre moyen de paiement :</p>
+
+                <select
+                  value={paymentMethod}
+                  onChange={(e) => setPaymentMethod(e.target.value)}
+                  style={inputStyle}
+                >
+                  <option value="Wave">Wave</option>
+                  <option value="MTN Money">MTN Money</option>
+                  <option value="Orange Money">Orange Money</option>
+                </select>
+
+                <div style={{
+                  padding: 12,
+                  background: "white",
+                  borderRadius: 6,
+                  marginBottom: 12
+                }}>
+                  <p>**Numéros de paiement JOBIVOIRE :**</p>
+                  <p>MTN Money : +225 0586317373</p>
+                  <p>Wave : +225 0170514727</p>
+                  <p>Orange Money : +225 0716333719</p>
+                </div>
+
+                <label>Référence de la transaction</label>
+                <input
+                  value={transactionReference}
+                  onChange={(e) => setTransactionReference(e.target.value)}
+                  placeholder="Saisir la référence du paiement"
+                  required
+                  style={inputStyle}
+                />
+
+                <button
+                  type="button"
+                  disabled={sendingSponsorship}
+                  onClick={() => submitSponsorship(job)}
+                  style={{
+                    padding: 13,
+                    background: "#15803d",
+                    color: "white",
+                    border: "none",
+                    borderRadius: 6
+                  }}
+                >
+                  {sendingSponsorship
+                    ? "Envoi en cours..."
+                    : "Envoyer ma demande"}
+                </button>
+              </div>
+            )}
+
+            {jobRequests.length > 0 && (
+              <div style={{ marginTop: 15 }}>
+                <strong>Historique des demandes :</strong>
+
+                {jobRequests.map((request) => (
+                  <p key={request.id}>
+                    {formatDate(request.created_at)} —{" "}
+                    {sponsorshipStatus(request.status)}
+                  </p>
+                ))}
+              </div>
+            )}
+          </article>
+        );
+      })}
 
       <hr />
 
@@ -701,7 +946,6 @@ export default function RecruteurDashboard() {
               {formatDate(application.created_at)}
             </p>
 
-            {/* Bouton de téléchargement du CV */}
             {application.cv_path ? (
               <button
                 type="button"
